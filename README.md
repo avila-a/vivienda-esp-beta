@@ -2,7 +2,7 @@
 
 Datos de vivienda de cada lugar de España, de la comunidad autónoma a la sección censal: viviendas turísticas, alquiler, viviendas vacías o poco usadas y construcción.
 
-Página: https://avila-a.github.io/vivienda-esp-beta
+Página: https://vivienda.antonioavilauribe.com
 
 ## Qué hay en este repositorio
 
@@ -40,4 +40,4 @@ Resumen (el texto completo está en `LICENSE`):
 
 ## Cómo citar
 
-Antonio Avila-Uribe, *Vivienda en España*, https://avila-a.github.io/vivienda-esp-beta, consultado el [fecha].
+Antonio Avila-Uribe, *Vivienda en España*, https://vivienda.antonioavilauribe.com, consultado el [fecha].
