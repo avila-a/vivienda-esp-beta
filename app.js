@@ -56,7 +56,14 @@ const citaFichaIA = (f) => {
 function htmlCita(trozos, corta) {
   trozos = (trozos || (estado.temas && estado.temas.cita_eldiario) || [])
     .filter((t) => !t.solo || t.solo === (corta ? "corta" : "larga"));
-  return trozos.length ? '<p class="fuente">' + trozos.map((t) => t.url ? '<a href="' + esc(t.url) + '">' + esc(t.texto) + "</a>" : esc(t.texto)).join("") + "</p>" : "";
+  return trozos.length ? '<p class="fuente">' + trozos.map((t) => t.url ? '<a href="' + esc(t.url) + '"' + nombreCita(t) + ">" + esc(t.texto) + "</a>" : esc(t.texto)).join("") + "</p>" : "";
+}
+// Nombre accesible de los enlaces de las citas que solo dicen un lugar o una licencia («Sevilla», «CC BY 4.0»): empieza
+// por el texto que se ve (WCAG 2.5.3)
+function nombreCita(t) {
+  if (/insideairbnb\.com/.test(t.url)) return ' aria-label="' + esc(t.texto + ", datos de Inside Airbnb") + '"';
+  if (/creativecommons\.org\/licenses/.test(t.url)) return ' aria-label="' + esc(t.texto + " (texto de la licencia)") + '"';
+  return "";
 }
 // El título de una cifra sin su fecha final («Viviendas turísticas, mayo de 2026»), donde la fecha ya sale debajo
 // (decisión del usuario, 28 de octubre de 2026: la fecha va en la nota, no en el título). Solo si la nota la tiene
@@ -237,11 +244,65 @@ function contarVisita(ruta, titulo, evento) {
 }
 const contarDescarga = (archivo) => contarVisita("descarga/" + archivo, archivo, true);
 
+// Desplazamiento suave, salvo si quien visita pidió menos movimiento en su sistema (prefers-reduced-motion)
+const movimiento = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+// Pestañas por tema (patrón «tabs» de WAI-ARIA, activación manual): el tabulador entra solo en la pestaña elegida;
+// las flechas, Inicio y Fin mueven el foco entre pestañas, e Intro o espacio la eligen. Al volver a pintarlas, el foco
+// sigue en la pestaña elegida si estaba en la barra (rediseño, sesión 2, 7 de diciembre de 2026).
+// El color del tema elegido, de su pestaña a <html> (--tema, --tema-texto), para la marca, el foco, el «?» y los
+// enlaces (estilo.css). En el móvil la barra se desplaza: la pestaña elegida, a la vista (solo la barra, no la página),
+// y las clases mas-dcha / mas-izda en el <nav> si quedan pestañas a un lado (rediseño, sesión 5a)
+// Lo mismo, en la sesión 5b, para las filas de cifras y de medidas de la cabeza del lugar (.desliza, pintarCabeza): la fila
+// que se desplaza y, en el elemento que la contiene, mas-dcha y mas-izda
+function bordesDesliza(fila) {
+  fila.parentElement.classList.toggle("mas-dcha", fila.scrollLeft + fila.clientWidth < fila.scrollWidth - 2);
+  fila.parentElement.classList.toggle("mas-izda", fila.scrollLeft > 2);
+}
+const bordesPestanas = () => bordesDesliza($("pestanas"));
+const bordesCabeza = () => document.querySelectorAll("#cabeza .desliza > div").forEach(bordesDesliza);
+function temaEnPagina(b) {
+  const barra = $("pestanas");
+  if (!barra.dataset.bordes) {   // una sola vez
+    barra.dataset.bordes = "1";
+    barra.addEventListener("scroll", bordesPestanas, { passive: true });
+    window.addEventListener("resize", () => { bordesPestanas(); bordesCabeza(); });
+    if (document.fonts) document.fonts.ready.then(() => { bordesPestanas(); bordesCabeza(); });   // las letras propias cambian el ancho de las pestañas
+  }
+  if (b) {
+    const raiz = document.documentElement.style;
+    raiz.setProperty("--tema", b.style.getPropertyValue("--color"));
+    raiz.setProperty("--tema-texto", b.style.getPropertyValue("--texto"));
+    if (barra.scrollWidth > barra.clientWidth) barra.scrollLeft = Math.max(0, b.offsetLeft - (barra.clientWidth - b.offsetWidth) / 2);
+  }
+  bordesPestanas();
+}
 function pintarPestanas() {
   const nav = $("pestanas");
-  nav.innerHTML = estado.temas.temas.map((t) => '<button type="button" role="tab" data-tema="' + t.id + '" aria-selected="' +
-    (t.id === estado.tema) + '"' + estiloColor(t.variables[0].columna) + ">" + esc(t.titulo) + "</button>").join("");
-  nav.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  const conFoco = nav.contains(document.activeElement);
+  nav.innerHTML = estado.temas.temas.map((t) => {
+    const si = t.id === estado.tema;
+    return '<button type="button" role="tab" id="pestana-' + t.id + '" data-tema="' + t.id + '" aria-selected="' + si +
+      '" aria-controls="ficha" tabindex="' + (si ? 0 : -1) + '"' + estiloColor(t.variables[0].columna) + ">" + esc(t.titulo) + "</button>";
+  }).join("");
+  const ficha = $("ficha");
+  ficha.setAttribute("role", "tabpanel");
+  ficha.setAttribute("aria-labelledby", "pestana-" + estado.tema);
+  const botones = [...nav.querySelectorAll("button")];
+  const elegida = nav.querySelector('[aria-selected="true"]');
+  if (conFoco && elegida) elegida.focus({ preventScroll: true });
+  temaEnPagina(elegida);
+  nav.onkeydown = (ev) => {
+    const i = botones.indexOf(document.activeElement);
+    if (i < 0) return;
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: botones.length - 1 }[ev.key];
+    if (j === undefined) return;
+    ev.preventDefault();
+    const b = botones[(j + botones.length) % botones.length];
+    b.focus();
+    b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  botones.forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.tema === estado.tema) return;
     estado.tema = b.dataset.tema;
     estado.columna = null;
@@ -279,7 +340,7 @@ function irAInfoVacias() {
   pintarFicha();
   verMapaDeFicha(estado.ficha, false);
   contarVisita();
-  $("info-vacias").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("info-vacias").scrollIntoView({ behavior: movimiento(), block: "start" });
 }
 
 function elegirVariable(columna) {
@@ -294,7 +355,8 @@ function elegirVariable(columna) {
 // --- Mapa ------------------------------------------------------------------------------------------------
 
 function iniciarMapa() {
-  estado.mapa = L.map("mapa", { preferCanvas: true, zoomSnap: 0.25 });
+  estado.mapa = L.map("mapa", { preferCanvas: true, zoomSnap: 0.25, zoomControl: false });
+  L.control.zoom({ zoomInTitle: "Acercar", zoomOutTitle: "Alejar" }).addTo(estado.mapa);
   estado.mapa.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   estado.fondo = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', opacity: 0.6,
@@ -558,14 +620,14 @@ function pintarLeyenda() {
     if (!v) motivo = "Este tema no tiene cifras para " + NOMBRE_NIVEL[f.nivel] + ".";
     else if (!v.mapa) motivo = "«" + v.nombre + "» no colorea el mapa: solo la tienen unas pocas áreas.";
     else motivo = "«" + v.grupo + (v.nombre !== v.grupo ? " (" + v.nombre + ")" : "") + "» no está en el mapa de " + esc(m.titulo.toLowerCase()) + ".";
-    $("leyenda").innerHTML = "<h3>" + esc(m.titulo) + "</h3><p>" + esc(motivo) + "</p>";
+    $("leyenda").innerHTML = "<h2>" + esc(m.titulo) + "</h2><p>" + esc(motivo) + "</p>";
     return;
   }
   const v = m.variables[j - 1];
   const circulos = conCirculos();
   let hayAviso = false;
   estado.porCodigo.forEach((capa) => { if (capa.feature.properties["a" + j]) hayAviso = true; });
-  let h = "<h3>" + esc(m.titulo) + ": " + esc(sinFecha(v.titulo, v.fecha)) + "</h3><ul>";
+  let h = "<h2>" + esc(m.titulo) + ": " + esc(sinFecha(v.titulo, v.fecha)) + "</h2><ul>";
   const forma = circulos ? "muestra redonda" : "muestra";
   h += v.clases.map((c) => '<li><span class="' + forma + '" style="background:' + c.color + '"></span>' +
     esc(c.rotulo) + " (" + c.n + ")</li>").join("");
@@ -701,6 +763,9 @@ function colocarCasillas(zona) {
   if (window.ResizeObserver) (estado.obsCasillas = new ResizeObserver(repartir)).observe(caja);
 }
 
+// Coma que solo oye el lector de pantalla: sin ella, el nombre de una tarjeta junta la cifra, la etiqueta y la fecha
+const SEP = '<span class="oculto">, </span>';
+
 // Tarjeta de una variable del tema: la cifra del lugar, qué es, la fecha y sus avisos. La elegida, grande.
 function htmlTarjeta(f, v, elegida) {
   const x = estado.cifras.get(v.columna);
@@ -709,16 +774,22 @@ function htmlTarjeta(f, v, elegida) {
   let h = (elegida ? '<div class="tarjeta elegida"' : '<button type="button" class="tarjeta" data-elegir="' + v.columna + '"') +
     ' data-columna="' + v.columna + '"><span class="numero">' + esc(x ? x.texto : "sin dato") + "</span>" +
     // Un rango (la cifra de las áreas que contiene el lugar): de qué área a qué área
-    (x && x.rango ? '<span class="detalle">' + esc(x.rango.detalle) + "</span>" : "") +
-    '<span class="etiqueta">' + esc(sinFecha(c.titulo, c.fecha) || v.nombre) + "</span>" + (c.fecha ? '<span class="fecha">' + esc(conPeriodo(c.fecha, [f.periodo_construccion])) + "</span>" : "");
+    (x && x.rango ? SEP + '<span class="detalle">' + esc(x.rango.detalle) + "</span>" : "") +
+    SEP + '<span class="etiqueta">' + esc(sinFecha(c.titulo, c.fecha) || v.nombre) + "</span>" + (c.fecha ? SEP + '<span class="fecha">' + esc(conPeriodo(c.fecha, [f.periodo_construccion])) + "</span>" : "");
   if (elegida && avisos.length) h += '<span class="aviso"><ul>' + avisos.map((i) => "<li>⚠ " + esc(f.avisos[i]) + "</li>").join("") + "</ul></span>";
-  else if (avisos.length) h += marcas(f, avisos);
+  else if (avisos.length) h += SEP + marcas(f, avisos);
   if (elegida && x && x.rango) h += '<span class="nota-rango">' + esc(x.rango.nota) + "</span>";
   // Es lo primero que se ve de la página: su límite principal, a la vista y no solo en las notas plegadas
   if (elegida && f.nivel === "nacional" && /^alquiler_(m2|mes)_variacion/.test(v.columna)) h += '<span class="nota-rango">Alquileres en vigor declarados a Hacienda: lo que pagan quienes ya tienen contrato, no el precio de los contratos nuevos.</span>';
   else if (elegida && c.que_es) h += '<span class="que-es-tarjeta">' + esc(c.que_es) + "</span>";
   return h + (elegida ? "</div>" : "</button>");
 }
+
+// El icono de los botones «?»: un signo de interrogación dentro de un círculo, de línea fina. Los colores, en estilo.css
+// (--que-es-tinta y --que-es-activo), para cambiarlos sin tocar el dibujo; el nombre lo lleva el botón
+const ICONO_QUE_ES = '<svg class="icono-que-es" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+  '<circle class="aro" cx="12" cy="12" r="9.25"/><path class="signo" d="M9.6 9.6a2.4 2.4 0 1 1 3.3 2.2c-.6.3-.9.8-.9 1.4v.7"/>' +
+  '<circle class="punto" cx="12" cy="16.7" r="1"/></svg>';
 
 // Un bloque de cifras, plegable; nunca dentro de otro desplegable (decisión del usuario, 17 de octubre de 2026)
 function htmlBloque(f, b, col) {
@@ -731,7 +802,7 @@ function htmlBloque(f, b, col) {
   h += '<dl class="cifras">' + b.cifras.map((x) => {
     const c = col.columnas[x.columna] || {};
     return '<div class="cifra" data-columna="' + x.columna + '"><dt>' + esc(c.titulo || x.columna) +
-      (c.que_es ? ' <button type="button" class="boton-que-es" aria-expanded="false" aria-label="Qué es">?</button>' : "") +
+      (c.que_es ? ' <button type="button" class="boton-que-es" aria-expanded="false" aria-label="' + esc("Qué es: " + (c.titulo || x.columna)) + '">' + ICONO_QUE_ES + "</button>" : "") +
       "</dt><dd>" + esc(x.texto) + (x.rango ? ' <span class="detalle">' + esc(x.rango.detalle) + "</span>" : "") + " " + marcas(f, x.avisos) + "</dd>" +
       (c.que_es ? '<dd class="que-es" hidden>' + esc(c.que_es) + (c.calculo && /esta página/.test(c.calculo) ? " " + esc(c.calculo) : "") +
         (c.limites ? " " + esc(c.limites) : "") + "</dd>" : "") + "</div>";
@@ -1522,11 +1593,144 @@ function graficoPropio(f, v) {
 // secciones; el 23 de octubre de 2026, en todos). El archivo se sigue escribiendo y comprobando.
 function htmlDescargas(f) {
   return '<section class="descargas"><h2>Descargar</h2>' +
-    '<button type="button" id="descargar-lugar">Datos de este lugar (CSV)</button>' +
+    '<button type="button" id="descargar-lugar" aria-label="' + esc("Datos de este lugar (CSV), " + textoLugar(f.titulo)) + '">Datos de este lugar (CSV)</button>' +
     "<p>Las cifras van sin redondear, como en las tablas del proyecto, y cada una con sus avisos. " +
-    '<a href="' + DATOS + 'descargas/descripcion_datos_' + f.nivel + '.txt">Qué es cada columna</a>.' +
+    '<a href="' + DATOS + 'descargas/descripcion_datos_' + f.nivel + '.txt" aria-label="Qué es cada columna del CSV (archivo de texto)">Qué es cada columna</a>.' +
     " No llevan las cifras calculadas para esta página (lo dice el «qué es» de cada una) ni las series de los gráficos." +
     (f.descarga.nota ? " " + esc(f.descarga.nota) : "") + "</p></section>";
+}
+
+// --- Para seguir mirando (rediseño, sesión 5b; propuestas de la dirección D aprobadas por el usuario el 7 y 8 de
+// diciembre de 2026). Las cifras y los avisos son los textos de las fichas y de los mapas, tal cual: aquí solo se ordenan
+// las áreas por la cifra que ya trae el mapa y se miden distancias entre los centros de sus contornos.
+//  - «Dentro de <lugar>»: las dos puntas de las áreas de dentro, «de X a Y entre sus N distritos»; la más alta, enlace.
+//  - «¿Y en los municipios más cercanos?»: los 4 municipios de la misma provincia más cercanos con dato.
+//  - «<lugar> en los otros temas» y la portada: la cifra de entrada de cada tema, con su fecha y sus avisos.
+
+// Cifra de entrada de cada tema (decisiones del usuario, 7 y 8 de diciembre de 2026). Si el lugar no la tiene, la primera
+// cifra con dato del tema, que es con la que se abre su pestaña; si no tiene ninguna, el tema no sale.
+const CIFRA_DE_TEMA = {
+  alquiler: /^alquiler_m2_variacion_pct_/, compra: /^precio_venta_m2_variacion_pct_/, vacias: /^vacias_por_100_alquiladas$/,
+  turisticas: /^turisticas_por_100_alquiladas_/, poco_uso: /^no_principales_por_100_alquiladas$/,
+  construccion: /^construidas_por_100_alquiladas$/,
+};
+// Con cifra: un valor, o un rango de las áreas que contiene (España: «de +24,5% a +62,8%», sin valor)
+const tieneCifra = (columna) => { const x = estado.cifras.get(columna); return !!x && (x.valor != null || !!x.rango) && !!estado.col.columnas[columna]; };
+function cifraDeTema(t) {
+  const vs = t.variables.filter((v) => estado.col.columnas[v.columna] && (!v.solo_con_dato || conDato(v)) && tieneCifra(v.columna));
+  const v = vs.find((x) => CIFRA_DE_TEMA[t.id] && CIFRA_DE_TEMA[t.id].test(x.columna)) || vs[0];
+  return v ? { v, x: estado.cifras.get(v.columna), c: estado.col.columnas[v.columna] } : null;
+}
+const queEsCifra = (c, v) => esc(sinFecha(c.titulo, c.fecha) || v.nombre) + (c.fecha ? SEP + '<span class="fecha">' + esc(conPeriodo(c.fecha, [estado.ficha.periodo_construccion])) + "</span>" : "");
+const avisosFila = (lista) => lista.filter(Boolean).map((a) => '<p class="aviso-fila">⚠ ' + esc(a) + "</p>").join("");
+// Una fila por tema: la marca de su color, el nombre (enlace a la pestaña), la cifra en tinta y qué es; los avisos, debajo
+function htmlFilaTema(t, c, enlace) {
+  return '<li style="--color:' + colorTema(t.variables[0].columna) + '">' + enlace('<span class="tema-nombre">' + esc(t.titulo) + "</span>" + SEP +
+    '<span class="tema-cifra">' + esc(c.x.texto) + "</span>" + SEP + '<span class="tema-que">' + queEsCifra(c.c, c.v) + "</span>") +
+    avisosFila(avisosDeCifra(c.v.columna)) + "</li>";
+}
+// El nombre del lugar en los títulos: «Sevilla», «España», «Distrito 4109101»; y tras «Dentro», «de Sevilla», «del distrito …»
+function nombreEnTitulo(f) {
+  if (f.nivel === "distrito") return { nombre: "Distrito " + f.codigo, de: "del distrito " + f.codigo };
+  if (f.nivel === "seccion") return { nombre: "Sección censal " + f.codigo, de: "de la sección censal " + f.codigo };
+  const n = f.nivel === "nacional" ? "España" : nombreNatural(f.area.nombre);
+  return { nombre: n, de: "de " + n };
+}
+// La pestaña del tema, abierta en la cifra que enseña la fila (si no, «Turísticas 11,4 por 100 alquiladas» abriría en el %)
+const rutaTema = (f, t, c) => "#/" + f.nivel + "/" + f.codigo + "?tema=" + t.id + "&v=" + c.v.columna;
+function htmlOtrosTemas(f) {
+  const filas = estado.temas.temas.filter((t) => t.id !== estado.tema && t.id !== "resumen").map((t) => ({ t, c: cifraDeTema(t) })).filter((x) => x.c);
+  if (!filas.length) return "";
+  return '<div class="explora-bloque"><h2 class="sub">' + esc(nombreEnTitulo(f).nombre) + ' en los otros temas</h2><ul class="filas-temas">' +
+    filas.map(({ t, c }) => htmlFilaTema(t, c, (dentro) => '<a href="' + esc(rutaTema(f, t, c)) + '">' + dentro + "</a>")).join("") + "</ul></div>";
+}
+
+const NOMBRE_HIJOS = { ccaa: "comunidades autónomas", provincia: "provincias", municipio: "municipios", distrito: "distritos", seccion: "secciones censales" };
+const nombreArea = (p) => textoLugar(p.titulo).replace(/^(Municipio|Provincia|Comunidad autónoma): /, "").replace(/ \([^)]*\)$/, "");
+// La cifra de una variable en un área de un mapa: el texto y el aviso que escribe R; el número, solo para ordenar
+function cifraEnMapa(meta, p, columna) {
+  const k = meta.variables.findIndex((v) => v.columna === columna) + 1;
+  const texto = k ? p["x" + k] : null;
+  if (texto == null || texto === "" || texto === "sin dato") return null;
+  const n = Number(String(texto).replace(/−/g, "-").replace(/[^\d,-]/g, "").replace(",", "."));
+  return /\d/.test(texto) && !isNaN(n) ? { texto, aviso: p["a" + k], n } : null;
+}
+// Enlace a la ficha de un área; con `cifra`, la cifra va dentro del enlace, tras el nombre
+const enlaceArea = (nivel, p, cifra) => '<a href="' + esc(direccion(nivel, p.codigo)) + '" data-marcar="' + esc(p.codigo) + '">' +
+  (cifra ? '<span class="area-nombre">' + esc(nombreArea(p)) + "</span>" + SEP + '<span class="area-cifra">' + esc(cifra) + "</span>" : esc(nombreArea(p))) + "</a>";
+const queEsVariable = (f, v) => { const c = estado.col.columnas[v.columna] || {}; return '<p class="explora-que">' + queEsCifra(c, v) + "</p>"; };
+
+async function htmlDentro(f, v) {
+  const grupos = ((f.mapa && f.mapa.hijos) || []).filter((g) => !/^(zonas|municipios_venta)/.test(g));
+  for (const g of grupos) {
+    const m = await cargar("mapas/" + g + ".json");
+    if (!m.meta.variables.some((x) => x.columna === v.columna)) continue;
+    // Las áreas de dentro: las que lo tienen por padre (las secciones de un municipio de un solo distrito, por «mun»)
+    const todos = m.features.filter((x) => f.nivel === "nacional" || x.properties.padre === f.codigo || (f.nivel === "municipio" && x.properties.mun === f.codigo));
+    const hijos = todos
+      .map((x) => ({ p: x.properties, c: cifraEnMapa(m.meta, x.properties, v.columna) })).filter((x) => x.c)
+      .sort((a, b) => b.c.n - a.c.n || nombreArea(a.p).localeCompare(nombreArea(b.p), "es"));
+    if (hijos.length < 2) continue;
+    const alto = hijos[0], bajo = hijos[hijos.length - 1], nivel = m.meta.nivel;
+    const avisos = [bajo, alto].filter((x) => x.c.aviso).map((x) => nombreArea(x.p) + ": " + x.c.aviso);
+    return '<div class="explora-bloque"><h2 class="sub">Dentro ' + esc(nombreEnTitulo(f).de) + "</h2>" + queEsVariable(f, v) +
+      '<p class="explora-puntas">De <span class="cifra-punta">' + esc(bajo.c.texto) + "</span> (" + esc(nombreArea(bajo.p)) + ") a " +
+      '<span class="cifra-punta">' + esc(alto.c.texto) + "</span> (" + enlaceArea(nivel, alto.p) + ") entre sus " + hijos.length + " " +
+      esc(NOMBRE_HIJOS[nivel] || "áreas") + (hijos.length < todos.length ? " con dato" : "") + ".</p>" + avisosFila(avisos) + "</div>";
+  }
+  return "";
+}
+function centroContorno(g) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  (function rec(a) {
+    if (typeof a[0] === "number") { x0 = Math.min(x0, a[0]); x1 = Math.max(x1, a[0]); y0 = Math.min(y0, a[1]); y1 = Math.max(y1, a[1]); } else a.forEach(rec);
+  })(g.coordinates);
+  return [(x0 + x1) / 2, (y0 + y1) / 2];
+}
+async function htmlCercanos(f, v) {
+  if (f.nivel !== "municipio" || !f.mapa || !f.mapa.grupo) return "";
+  const m = await cargar("mapas/" + f.mapa.grupo + ".json");
+  const yo = m.features.find((x) => x.properties.codigo === f.codigo);
+  if (!yo || !m.meta.variables.some((x) => x.columna === v.columna)) return "";
+  const c0 = centroContorno(yo.geometry), cos = Math.cos(c0[1] * Math.PI / 180);
+  const cerca = m.features.filter((x) => x !== yo && x.properties.padre === yo.properties.padre)
+    .map((x) => { const c = centroContorno(x.geometry); return { p: x.properties, d: Math.hypot((c[0] - c0[0]) * cos, c[1] - c0[1]), c: cifraEnMapa(m.meta, x.properties, v.columna) }; })
+    .filter((x) => x.c).sort((a, b) => a.d - b.d).slice(0, 4);
+  if (!cerca.length) return "";
+  const mio = estado.cifras.get(v.columna);
+  return '<div class="explora-bloque"><h2 class="sub">¿Y en los municipios más cercanos?</h2>' + queEsVariable(f, v) +
+    '<p class="explora-que">' + esc(nombreEnTitulo(f).nombre) + ": " + esc(mio ? mio.texto : "sin dato") + ". Los " + cerca.length +
+    " más cercanos de su provincia con dato:</p>" +
+    '<ul class="filas-areas">' + cerca.map((x) => "<li>" + enlaceArea("municipio", x.p, x.c.texto) + avisosFila([x.c.aviso]) + "</li>").join("") + "</ul></div>";
+}
+// Se rellena después de pintar la ficha (los mapas pueden tardar), solo si la ficha y la cifra siguen siendo las mismas
+async function pintarExplora(zona, f, v) {
+  const caja = zona.querySelector("[data-explora]");
+  if (!caja || !v) return;
+  const [dentro, cerca] = await Promise.all([htmlDentro(f, v).catch(() => ""), htmlCercanos(f, v).catch(() => "")]);
+  if (!caja.isConnected || estado.ficha !== f || variableActual() !== v) return;
+  caja.innerHTML = dentro + cerca;
+  caja.querySelectorAll("a[data-marcar]").forEach((a) => {
+    a.addEventListener("mouseenter", () => marcarEnMapa(a.dataset.marcar, true));
+    a.addEventListener("mouseleave", () => marcarEnMapa(a.dataset.marcar, false));
+  });
+}
+
+// Portada: cada tema, enlace a su pestaña en España (también sin JavaScript), con la cifra de entrada de España
+function pintarPortada() {
+  const portada = $("portada");
+  if (!portada || portada.dataset.cifras || !estado.ficha || estado.ficha.nivel !== "nacional") return;
+  portada.dataset.cifras = "1";
+  portada.querySelectorAll(".temas-intro li").forEach((li) => {
+    const a = li.querySelector("a[data-ruta]");
+    const t = a && estado.temas.temas.find((x) => x.id === new URLSearchParams(a.dataset.ruta.split("?")[1]).get("tema"));
+    const c = t && cifraDeTema(t);
+    if (!c) return;
+    const ruta = rutaTema(estado.ficha, t, c);
+    li.outerHTML = htmlFilaTema(t, c, (dentro) => '<a href="' + esc("espana/" + ruta) + '" data-ruta="' + esc(ruta) + '">' + dentro + "</a>");
+  });
+  const titulo = portada.querySelector(".temas-intro > p");
+  if (titulo) titulo.textContent = "Explora los temas. Una cifra de cada uno, en España:";
 }
 
 function pintarCabeza() {
@@ -1543,17 +1747,24 @@ function pintarCabeza() {
   const grupos = gruposDisponibles(), actual = variableActual();
   const gActual = grupos.find((g) => g.vars.indexOf(actual) >= 0);
   if (grupos.length) {
-    h += '<div class="variables" role="radiogroup" aria-label="' + esc(tema.titulo) + ': cifra del mapa y del primer gráfico">' +
+    h += '<div class="desliza"><div class="variables" role="radiogroup" aria-label="' + esc(tema.titulo) + ': cifra del mapa y del primer gráfico">' +
       grupos.map((g) => '<button type="button" role="radio" data-grupo="' + esc(g.nombre) + '" aria-checked="' + (g === gActual) + '"' +
-        estiloColor(g.vars[0].columna) + ">" + esc(g.nombre) + "</button>").join("") + "</div>";
+        estiloColor(g.vars[0].columna) + ">" + esc(g.nombre) + "</button>").join("") + "</div></div>";
   }
   if (gActual && gActual.vars.length > 1) {
-    h += '<div class="bases" role="radiogroup" aria-label="' + esc(gActual.nombre) + ': medida"' + estiloColor(gActual.vars[0].columna) +
+    h += '<div class="desliza"><div class="bases" role="radiogroup" aria-label="' + esc(gActual.nombre) + ': medida"' + estiloColor(gActual.vars[0].columna) +
       '><span class="bases-titulo">Medida:</span>' +
       gActual.vars.map((v) => '<button type="button" role="radio" data-columna="' + v.columna + '" aria-checked="' + (v === actual) + '">' +
-        esc(v.nombre) + "</button>").join("") + "</div>";
+        esc(v.nombre) + "</button>").join("") + "</div></div>";
   }
   $("cabeza").innerHTML = h;
+  // En el móvil las dos filas se desplazan de lado: el mismo aviso «‹ ›» que la barra de pestañas, con la elegida a la vista
+  $("cabeza").querySelectorAll(".desliza > div").forEach((fila) => {
+    fila.addEventListener("scroll", () => bordesDesliza(fila), { passive: true });
+    const elegido = fila.querySelector('[aria-checked="true"]');
+    if (elegido && fila.scrollWidth > fila.clientWidth) fila.scrollLeft = Math.max(0, elegido.offsetLeft - (fila.clientWidth - elegido.offsetWidth) / 2);
+    bordesDesliza(fila);
+  });
   // Al cambiar de cifra se conserva la base, si la nueva cifra la tiene
   $("cabeza").querySelectorAll(".variables button").forEach((b) => b.addEventListener("click", () => {
     const g = grupos.find((x) => x.nombre === b.dataset.grupo);
@@ -1574,6 +1785,8 @@ function pintarFicha() {
   if (!v) {
     h += '<p class="sin-tema">Este tema no tiene cifras para ' + NOMBRE_NIVEL[f.nivel] + ".</p>";
     if (enCompra) h += htmlNotaCompra(f);
+    const otros = htmlOtrosTemas(f);
+    if (otros) h += '<section class="explora" aria-label="Para seguir mirando">' + otros + "</section>";
   } else {
     h += htmlTarjeta(f, v, true);
     if (enCompra) h += htmlNotaCompra(f);
@@ -1582,6 +1795,8 @@ function pintarFicha() {
     if (tema.id === "vacias" && hayVacias()) h += htmlInfoVacias(estado.infoVacias);
     // Solo con las cifras del INE, no con las de Airbnb (pedido por el usuario, 28 de octubre de 2026)
     if (tema.id === "turisticas" && estado.temas.info_turisticas && !DE_INSIDEAIRBNB.test(v.columna)) h += htmlInfoTuristicas(estado.infoTuristicas);
+    // Para seguir mirando: dentro y al lado (se rellena después, con los mapas) y los otros temas
+    h += '<section class="explora" aria-label="Para seguir mirando"><div data-explora aria-live="off"></div>' + htmlOtrosTemas(f) + "</section>";
     const otras = disp.filter((x) => x.columna !== v.columna);
     if (tema.id === "resumen") {
       h += '<h2 class="sub">De un vistazo</h2>' + htmlDestacadas(f);
@@ -1603,6 +1818,7 @@ function pintarFicha() {
   performance.measure("pintar_ficha", { start: antes });
   conectarFicha(zona, f, col);
   colocarCasillas(zona);
+  pintarExplora(zona, f, v);
   // botón «Gráficos de <lugar>», si el lugar tiene gráficos en esta pestaña (graficos.js)
   if (window.pintarGraficosLugar) pintarGraficosLugar(f, tema);
 }
@@ -1627,7 +1843,7 @@ function conectarFicha(zona, f, col) {
   });
   zona.querySelectorAll("[data-elegir]").forEach((b) => b.addEventListener("click", () => {
     elegirVariable(b.dataset.elegir);
-    $("cabeza").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("cabeza").scrollIntoView({ behavior: movimiento(), block: "start" });
   }));
   $("descargar-lugar").addEventListener("click", () => {
     const blob = new Blob([aCsv(filasDescarga(f, col))], { type: "text/csv;charset=utf-8" });
@@ -1673,6 +1889,7 @@ async function verFicha(nivel, codigo) {
   pintarFicha();
   performance.mark("ficha");
   zona.removeAttribute("aria-busy");
+  pintarPortada();
   // Debajo de la portada se carga la ficha de España: la portada conserva su título, que es el que ve Google (indexacion.md)
   if (enLugarReal()) document.title = TITULO_INICIAL;
   else if (!document.documentElement.classList.contains("con-portada")) {
@@ -1705,7 +1922,7 @@ async function verFuentes() {
     h += "</section>";
   }
   for (const s of d.series) h += "<section><h2>" + esc(s.titulo) + "</h2><p>" + esc(s.fuente) + "</p></section>";
-  h += "<section><h2>Descripción de cada columna</h2><ul>" + d.descripciones.map((x) => '<li><a href="' + x.archivo + '">' + esc(x.nivel) + "</a></li>").join("") + "</ul></section>";
+  h += "<section><h2>Descripción de cada columna</h2><ul>" + d.descripciones.map((x) => '<li><a href="' + x.archivo + '" aria-label="' + esc(x.nivel + ": descripción de las columnas (archivo de texto)") + '">' + esc(x.nivel) + "</a></li>").join("") + "</ul></section>";
   h += "<section><h2>Mapa</h2><p>" + esc(d.mapa) + "</p></section>";
   if (d.licencia) {
     // Permiso para los medios (decisión del usuario, 31 de octubre de 2026). También en LICENSE
@@ -1724,6 +1941,7 @@ async function verFuentes() {
 function abrirVentana(titulo, html) {
   const v = $("ventana");
   $("ventana-titulo").textContent = titulo;
+  $("cerrar-ventana").setAttribute("aria-label", "Cerrar «" + titulo + "»");
   $("ventana-cuerpo").innerHTML = html;
   $("ventana-cuerpo").scrollTop = 0;
   if (!v.open) { estado.tituloFicha = document.title; v.showModal(); }
@@ -1768,9 +1986,10 @@ function htmlComoCitar() {
 async function verProyecto() {
   const d = await cargar("proyecto.json");
   abrirVentana("Sobre el proyecto", '<div class="proyecto-pagina">' +
-    '<div class="proyecto-texto">' + d.texto + "</div>" +
+    // Los títulos del texto, h2 (vienen como h3, y bajo el h1 de la ventana no hay h2 antes); arreglarlo en preparar_datos.R
+    '<div class="proyecto-texto">' + d.texto.replace(/<(\/?)h3\b/g, "<$1h2") + "</div>" +
     '<aside class="proyecto-comentar"><h2>Hacer un comentario</h2>' + d.intro_comentarios +
-      '<p><a class="boton-formulario" href="' + esc(d.formulario.ver) + '" target="_blank" rel="noopener">Abrir el formulario (se abre en Google)</a></p>' +
+      '<p><a class="boton-formulario" href="' + esc(d.formulario.ver) + '" target="_blank" rel="noopener" aria-label="Abrir el formulario de comentarios (se abre en Google, en otra pestaña)">Abrir el formulario (se abre en Google)</a></p>' +
       '<div class="aviso-formulario">' + AVISO_COMENTARIOS + "</div>" + htmlComoCitar() + "</aside>" +
     '<section class="proyecto-resueltos"><h2>Comentarios y dudas resueltos</h2><div id="resueltos"></div></section></div>');
   pintarResueltos(d.hoja_resueltos);
@@ -1851,11 +2070,21 @@ async function buscar(q) {
 }
 
 function iniciarBuscador() {
-  const entrada = $("buscar"), lista = $("resultados");
+  // Combobox de WAI-ARIA: el foco se queda en el cuadro y aria-activedescendant dice qué resultado está marcado; el número
+  // de resultados se anuncia en #buscar-estado (rediseño, sesión 2, 7 de diciembre de 2026)
+  const entrada = $("buscar"), lista = $("resultados"), aviso = $("buscar-estado");
   let elegido = -1, actuales = [];
-  const cerrar = () => { lista.hidden = true; entrada.setAttribute("aria-expanded", "false"); elegido = -1; };
+  const cerrar = () => {
+    lista.hidden = true; entrada.setAttribute("aria-expanded", "false"); entrada.removeAttribute("aria-activedescendant");
+    elegido = -1; aviso.textContent = "";
+  };
   const ir = (e) => { location.hash = e; entrada.value = ""; cerrar(); entrada.blur(); };
-  const marcar = () => lista.querySelectorAll("li").forEach((li, i) => li.setAttribute("aria-selected", String(i === elegido)));
+  const marcar = () => {
+    lista.querySelectorAll('li[role="option"]').forEach((li, i) => li.setAttribute("aria-selected", String(i === elegido)));
+    const li = elegido >= 0 ? $("op" + elegido) : null;
+    if (li) { entrada.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); }
+    else entrada.removeAttribute("aria-activedescendant");
+  };
   entrada.addEventListener("focus", () => { cargar("buscador.json").catch(() => {}); });
   entrada.addEventListener("input", async () => {
     const q = entrada.value;
@@ -1864,11 +2093,14 @@ function iniciarBuscador() {
     if (!q.trim()) { cerrar(); return; }
     lista.innerHTML = actuales.length
       ? actuales.map((x, i) => '<li role="option" id="op' + i + '" data-e="' + x.e + '">' + esc(x.t) + "</li>").join("")
-      : '<li class="vacio">Sin resultados. Busca por el nombre de una comunidad, una provincia o un municipio, o por el código de un distrito o una sección.</li>';
+      : '<li class="vacio" role="option" aria-disabled="true" aria-selected="false">Sin resultados. Busca por el nombre de una comunidad, una provincia o un municipio, o por el código de un distrito o una sección.</li>';
     lista.hidden = false;
     entrada.setAttribute("aria-expanded", "true");
     elegido = actuales.length ? 0 : -1;
     marcar();
+    aviso.textContent = actuales.length
+      ? actuales.length + (actuales.length === 1 ? " lugar encontrado" : " lugares encontrados") + "; flechas para elegir, Intro para abrir"
+      : "Sin resultados";
   });
   entrada.addEventListener("keydown", (ev) => {
     if (lista.hidden) return;
@@ -1969,8 +2201,16 @@ async function iniciar() {
   iniciarCompartir();
   $("ir-ficha").addEventListener("click", (ev) => {
     ev.preventDefault();
-    $("cabeza").scrollIntoView({ behavior: "smooth" });
+    $("cabeza").scrollIntoView({ behavior: movimiento() });
     ev.currentTarget.hidden = true;
+  });
+  // «Saltar a los datos del lugar»: «#contenido» no es una ruta, así que el foco se lleva por código (sin JavaScript, el
+  // enlace funciona solo)
+  document.querySelector(".saltar").addEventListener("click", (ev) => {
+    ev.preventDefault();
+    const destino = $("contenido");
+    destino.focus({ preventScroll: true });
+    destino.scrollIntoView({ block: "start" });
   });
   window.addEventListener("hashchange", seguirRuta);
   // Atrás y adelante entre la dirección real de un lugar y la raíz: cambia el camino, y entonces no hay hashchange

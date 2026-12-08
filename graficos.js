@@ -245,14 +245,14 @@ function pintarEnlacesFicha(f) {
   p.className = "enlaces-graficos";
   p.innerHTML = vistas.lista.map((g) => '<button type="button" class="tarjeta-grafico" data-ver-graficos="' + esc(g.id) + '">' + ICONO_BARRAS +
     // En negrita, el título corto del gráfico (`corto`); debajo, el largo (`enlace`). Sin título corto, solo el largo
-    '<span class="texto"><strong>' + esc("Ver gráfico de " + (g.corto || g.enlace)) + "</strong>" + (g.corto ? "<span>" + esc(g.enlace) + "</span>" : "") + "</span>" +
+    '<span class="texto"><strong>' + esc("Ver gráfico de " + (g.corto || g.enlace)) + "</strong>" + (g.corto ? '<span class="oculto">: </span><span>' + esc(g.enlace) + "</span>" : "") + "</span>" +
     '<span class="flecha" aria-hidden="true">→</span></button>').join("");
   const primero = ficha.querySelector(".grafico");
   if (primero) primero.after(p); else ficha.prepend(p);
   // Cada tarjeta abre su gráfico
   p.querySelectorAll("[data-ver-graficos]").forEach((b) => b.addEventListener("click", () => {
     verGrafico(b.dataset.verGraficos);
-    document.querySelector(".zona-mapa").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelector(".zona-mapa").scrollIntoView({ behavior: movimiento(), block: "start" });
   }));
 }
 
@@ -275,7 +275,7 @@ function irAInfoTuristicas() {
   estado.infoTuristicas = true;
   pintarFicha();
   verMapaDeFicha(estado.ficha, false);
-  $("info-turisticas").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("info-turisticas").scrollIntoView({ behavior: movimiento(), block: "start" });
 }
 
 function conectarGraficoGrupos(zona, d) {

@@ -42,6 +42,9 @@
 <meta property="og:locale" content="es_ES">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2322211f'/%3E%3Cpath d='M16 6 4.500 16.500H8V26h6v-7h4v7h6v-9.500h3.500z' fill='%23eb6834'/%3E%3C/svg%3E">
+<!-- Antes de app.js: la conexión con el servidor del fondo del mapa y temas.json, de la carpeta de datos que se usa -->
+<link rel="preconnect" href="https://tile.openstreetmap.org">
+<script>(function () { var l = document.createElement("link"); l.rel = "preload"; l.as = "fetch"; l.crossOrigin = "anonymous"; l.href = (new URLSearchParams(location.search).get("datos") === "prueba" ? "datos_prueba/" : "datos/") + "temas.json"; document.head.appendChild(l); })();</script>
 <link rel="stylesheet" href="lib/leaflet.css">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="entrada.css">
@@ -60,30 +63,32 @@
     <h1>La vivienda de España, en datos</h1>
     <p class="subtitulo">De tu región a tu barrio</p>
     <p class="entrada">Mira cómo ha cambiado el alquiler, cuántas viviendas están vacías o se anuncian para turistas, y cuánto se construye.</p>
+    <a class="boton-entrar" href="espana/" data-ruta="#/nacional/00?tema=resumen">Empezar</a>
     <div class="temas-intro">
       <p>Explora los temas:</p>
-      <!-- Colores de COLOR_TEMA en app.js -->
-      <ul>
-        <li style="--color:#eb6834">Alquiler</li>
-        <li style="--color:#2a78d6">Compra</li>
-        <li style="--color:#6250d6">Vacías</li>
-        <li style="--color:#e87ba4">Turísticas</li>
-        <li style="--color:#eda100">Segunda residencia y poco uso</li>
-        <li style="--color:#3a3a38">Construcción</li>
+      <!-- Colores de COLOR_TEMA en app.js. Cada tema, enlace a su pestaña en España; app.js añade la cifra (pintarPortada) -->
+      <ul class="filas-temas">
+        <li style="--color:#eb6834"><a href="espana/#/nacional/00?tema=alquiler" data-ruta="#/nacional/00?tema=alquiler"><span class="tema-nombre">Alquiler</span></a></li>
+        <li style="--color:#2a78d6"><a href="espana/#/nacional/00?tema=compra" data-ruta="#/nacional/00?tema=compra"><span class="tema-nombre">Compra</span></a></li>
+        <li style="--color:#6250d6"><a href="espana/#/nacional/00?tema=vacias" data-ruta="#/nacional/00?tema=vacias"><span class="tema-nombre">Vacías</span></a></li>
+        <li style="--color:#e87ba4"><a href="espana/#/nacional/00?tema=turisticas" data-ruta="#/nacional/00?tema=turisticas"><span class="tema-nombre">Turísticas</span></a></li>
+        <li style="--color:#eda100"><a href="espana/#/nacional/00?tema=poco_uso" data-ruta="#/nacional/00?tema=poco_uso"><span class="tema-nombre">Segunda residencia y poco uso</span></a></li>
+        <li style="--color:#3a3a38"><a href="espana/#/nacional/00?tema=construccion" data-ruta="#/nacional/00?tema=construccion"><span class="tema-nombre">Construcción</span></a></li>
       </ul>
     </div>
-    <a class="boton-entrar" href="espana/" data-ruta="#/nacional/00?tema=resumen">Empezar</a>
     <p class="fuentes-intro">Con datos del INE, Eurostat, el Ministerio de Vivienda, el Catastro, el Notariado y otras fuentes. Proyecto personal de Antonio Avila-Uribe, sin publicidad ni ánimo de lucro.</p>
   </div>
 </section>
 <script src="entrada.js"></script>
 <header class="cabecera">
+  <a class="saltar" href="#contenido">Saltar a los datos del lugar</a>
   <a class="marca" href="#/">Vivienda en España</a>
   <div class="buscador" role="search">
     <label for="buscar" class="oculto">Buscar un lugar</label>
     <input id="buscar" type="search" placeholder="Busca un municipio, una provincia o un código" autocomplete="off"
            role="combobox" aria-expanded="false" aria-controls="resultados" aria-autocomplete="list">
-    <ul id="resultados" role="listbox" hidden></ul>
+    <ul id="resultados" role="listbox" aria-label="Lugares encontrados" hidden></ul>
+    <p id="buscar-estado" class="oculto" role="status"></p>
   </div>
   <nav class="enlaces-cabecera" aria-label="Páginas">
     <a class="enlace-fuentes" href="#/fuentes">Fuentes</a>
@@ -94,11 +99,11 @@
     </button>
   </nav>
 </header>
-<nav id="pestanas" class="pestanas" role="tablist" aria-label="Temas"></nav>
+<nav class="pestanas" aria-label="Temas"><div id="pestanas" class="lista-pestanas" role="tablist" aria-label="Temas"></div></nav>
 <!-- Se ve sin JavaScript o si la aplicación no arranca (clase app-fallo); paginas_lugares.R escribe la versión sencilla -->
 <p id="aviso-sencilla" class="aviso-sencilla">Esta es una versión sencilla de la página, sin mapa ni gráficos: la página completa necesita JavaScript. Las cifras son las mismas, con sus avisos.</p>
 
-<main class="cuerpo">
+<main id="contenido" class="cuerpo" tabindex="-1">
   <section id="cabeza" class="zona-cabeza" aria-live="polite">
     <p class="cargando">Cargando…</p>
   </section>

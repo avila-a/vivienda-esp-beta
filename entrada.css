@@ -1,9 +1,11 @@
 /* Página de entrada (portada): solo con la dirección principal, sin nada detrás de «#». Aprobada por el usuario el
-   24 de octubre de 2026. Tapa el resto de la página, que se sigue cargando debajo (España, pestaña Resumen). */
+   24 de octubre de 2026. Tapa el resto de la página, que se sigue cargando debajo (España, pestaña Resumen).
+   Estilo de la dirección D (sesión 5a del rediseño): en pantallas anchas, el título a la izquierda y los temas a la
+   derecha. Los temas son enlaces a cada tema de España, con su cifra (sesión 5b; las filas, .filas-temas de estilo.css). */
 
 html.con-portada { overflow: hidden; }
 /* Oculto pero con su tamaño, para que Leaflet mida bien el mapa al cargarse debajo */
-.con-portada .cabecera, .con-portada .pestanas, .con-portada .cuerpo, .con-portada .ir-ficha { visibility: hidden; }
+.con-portada .saltar, .con-portada .cabecera, .con-portada .pestanas, .con-portada .cuerpo, .con-portada .ir-ficha { visibility: hidden; }
 
 .portada {
   position: fixed; inset: 0; z-index: 2000; overflow-y: auto; background: var(--fondo);
@@ -13,25 +15,41 @@ html.con-portada { overflow: hidden; }
 .con-js .portada { display: none; }
 .con-js.con-portada .portada:not([hidden]) { display: block; }
 .portada-cuerpo {
-  min-height: 100%; display: flex; flex-direction: column; justify-content: center;
-  max-width: 640px; margin: 0 auto; padding: 32px 16px;
+  min-height: 100%; display: flex; flex-direction: column; justify-content: flex-start;
+  max-width: 1120px; margin: 0 auto; padding: var(--e5) var(--e4) var(--e6);
 }
-.portada .marca-intro { font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); margin: 0 0 8px; }
-.portada h1 { font-size: clamp(28px, 6vw, 40px); line-height: 1.15; margin: 0 0 4px; }
-.portada .subtitulo { font-size: clamp(20px, 4vw, 26px); line-height: 1.2; color: var(--tinta-suave); margin: 0 0 20px; }
-.portada .entrada { font-size: 18px; margin: 0 0 24px; }
-.portada .temas-intro { margin: 0 0 32px; }
-.portada .temas-intro p { margin: 0 0 8px; color: var(--tinta-suave); }
-.portada ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.portada li {
-  padding: 4px 12px; border-radius: 999px; font-size: 15px;
-  border: 1px solid var(--borde); border-left: 6px solid var(--color);
-}
-.portada .boton-entrar {
-  align-self: center; padding: 12px 24px; font-size: 17px; font-weight: 600;
-  background: var(--tinta); color: #fff; border-radius: 8px; text-decoration: none;
-}
-.portada .boton-entrar:hover, .portada .boton-entrar:focus-visible { background: #000; }
 /* «Beta», en segundo plano junto al nombre (decisión del usuario, 31 de octubre de 2026) */
-.portada .marca-intro .beta { margin-left: 6px; font-size: 12px; letter-spacing: 0; text-transform: none; color: #77756f; }
-.portada .fuentes-intro { margin: 24px 0 0; font-size: 14px; line-height: 1.45; text-align: center; color: var(--tinta-suave); }
+.portada .marca-intro { display: flex; align-items: center; gap: var(--e2); font-size: var(--t2); font-weight: 600; margin: 0; }
+.portada .marca-intro::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--acento); border-radius: 1px; }
+.portada .marca-intro .beta { font-weight: 400; color: var(--tinta-suave); }
+.portada h1 { font-size: var(--t7); line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; margin: var(--e5) 0 var(--e3); max-width: 15ch; text-wrap: balance; }
+.portada .subtitulo { font-size: var(--t4); color: var(--tinta-suave); margin: 0 0 var(--e4); }
+.portada .entrada { font-size: var(--t4); line-height: 1.45; max-width: 34ch; margin: 0 0 var(--e5); }
+.portada .boton-entrar {
+  align-self: flex-start; padding: var(--e3) var(--e5); min-height: 44px; font-size: var(--t3); font-weight: 600;
+  background: var(--tinta); color: #fff; border-radius: var(--r); text-decoration: none;
+}
+.portada .boton-entrar:hover { background: #000; }
+/* Temas: enlaces, uno por fila, con la marca de su color y la cifra de España (las añade app.js) */
+.portada .temas-intro { margin: var(--e6) 0 0; }
+.portada .temas-intro > p { font-size: var(--t1); color: var(--tinta-suave); margin: 0 0 var(--e2); padding-bottom: var(--e2); border-bottom: 1px solid var(--regla); }
+.portada .filas-temas a { font-size: var(--t3); }
+.portada .filas-temas .tema-cifra { font-size: var(--t4); }
+.portada .fuentes-intro { margin: var(--e5) 0 0; font-size: var(--t1); line-height: 1.45; max-width: 52ch; color: var(--tinta-suave); }
+/* «Empezar» va antes de la lista también en el HTML: en el móvil se ve en la primera pantalla, y el orden del tabulador
+   es el que se ve */
+
+@media (min-width: 900px) {
+  .portada-cuerpo {
+    display: grid; grid-template-columns: 7fr 5fr; column-gap: var(--e7); align-content: center; align-items: start;
+    grid-template-areas: "marca temas" "titulo temas" "sub temas" "texto temas" "boton temas" "fuentes temas";
+    padding: var(--e7) var(--e5);
+  }
+  .portada .marca-intro { grid-area: marca; }
+  .portada h1 { grid-area: titulo; font-size: var(--t8); max-width: 15ch; }
+  .portada .subtitulo { grid-area: sub; font-size: var(--t5); margin-bottom: var(--e5); }
+  .portada .entrada { grid-area: texto; }
+  .portada .boton-entrar { grid-area: boton; justify-self: start; }
+  .portada .fuentes-intro { grid-area: fuentes; margin-top: var(--e6); }
+  .portada .temas-intro { grid-area: temas; align-self: center; margin: 0; }
+}

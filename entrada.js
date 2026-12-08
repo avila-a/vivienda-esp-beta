@@ -9,12 +9,14 @@
     document.documentElement.classList.toggle("con-portada", enPortada);
   }
   window.addEventListener("hashchange", ver);
-  // «Empezar» es un enlace real para que Google llegue a los lugares (indexacion.md); un clic normal sigue sin recargar
-  portada.querySelector("a[data-ruta]").addEventListener("click", (ev) => {
-    if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  // «Empezar» y los temas son enlaces reales, para que Google llegue a los lugares (indexacion.md) y para que funcionen sin
+  // JavaScript; un clic normal sigue sin recargar. Por delegación: app.js vuelve a escribir los temas con su cifra
+  portada.addEventListener("click", (ev) => {
+    const a = ev.target.closest && ev.target.closest("a[data-ruta]");
+    if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
     ev.preventDefault();
     ev.stopPropagation();   // app.js, si ya está cargado, haría lo mismo
-    const destino = ev.currentTarget.dataset.ruta;
+    const destino = a.dataset.ruta;
     // Si la dirección ya es la de destino, no habrá «hashchange»: se quita la portada aquí
     if (location.hash === destino) {
       portada.hidden = true;
