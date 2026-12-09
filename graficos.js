@@ -139,9 +139,8 @@ function htmlGraficoConsumo(d) {
   const subtitulo = d.subtitulo + (recuento ? " Todas las viviendas: " + numero(d.viviendas, 0) + "." : "");
   const tabla = tablaHtml(["Consumo de luz en 2020"].concat(recuento ? ["Viviendas", "% de todas las viviendas"] : ["% de las viviendas en uso"]),
     filas.map((x) => [esc(x.nombre)].concat(recuento ? [numero(x.n, 0), numero(x.p, 1) + "%"] : [numero(x.p, 1) + "%"])));
-  const pie = '<details class="notas-grafico"><summary>Notas y fuente</summary><ul class="notas">' +
-    (d.notas_lugar || []).map((t) => "<li>" + esc(t) + "</li>").join("") +
-    d.notas.map((n) => "<li>" + esc(n.texto) + htmlEnlaceInfo(n.info) + "</li>").join("") + "<li>Fuente: " + esc(d.fuente) + ".</li></ul></details>";
+  // Notas y fuente: la misma regla que los gráficos de la ficha (htmlNotas, en app.js)
+  const pie = htmlNotas((d.notas_lugar || []).map((t) => esc(t)).concat(d.notas.map((n) => esc(n.texto) + htmlEnlaceInfo(n.info))), d.fuente);
   return htmlGrafico(d.titulo, svg, tabla, [], null, '<p class="subtitulo">' + esc(subtitulo) + "</p>" + leyenda, pie);
 }
 
@@ -213,8 +212,7 @@ function htmlGraficoGrupos(d) {
     [d.total].concat(d.grupos).map((g) => [esc(g.nombre), esc(g.texto_municipios || ""), esc(g.texto_viviendas)]
       .concat(g.barras.map((b) => esc(b.texto[0]) + "<br>" + esc(b.texto[1])))));
   const pie = '<p class="info-trozo" aria-live="polite">Pasa por encima de una barra o tócala para ver cada trozo.</p>' +
-    '<details class="notas-grafico"><summary>Notas y fuente</summary><ul class="notas">' + d.notas.map((n) => "<li>" + esc(n.texto) + htmlEnlaceInfo(n.info) + "</li>").join("") +
-    "<li>Fuente: " + esc(d.fuente) + ".</li></ul></details>";
+    htmlNotas(d.notas.map((n) => esc(n.texto) + htmlEnlaceInfo(n.info)), d.fuente);
   return htmlGrafico(d.titulo, svg, tabla, [], null, '<p class="subtitulo">' + esc(d.subtitulo) + "</p>" + leyenda, pie);
 }
 

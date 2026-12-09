@@ -1,0 +1,6 @@
+# Datos y textos: licencia CC BY-NC-ND 4.0. Se pueden usar citando la fuente y el enlace:
+# https://vivienda.antonioavilauribe.com/
+User-agent: *
+Allow: /
+
+Sitemap: https://vivienda.antonioavilauribe.com/sitemap.xml

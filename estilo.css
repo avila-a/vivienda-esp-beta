@@ -339,7 +339,9 @@ button.tarjeta:hover { border-color: var(--tinta); }
 .selector { display: flex; gap: var(--e2); align-items: center; font-size: var(--t2); flex-wrap: wrap; }
 .selector select { font: inherit; padding: var(--e1) var(--e2); max-width: 100%; min-width: 0; }
 .controles-mapa > * { min-width: 0; max-width: 100%; }
-html, body { overflow-x: hidden; }
+/* clip y no hidden: hidden hace de body un contenedor con desplazamiento propio (overflow-y pasa a auto) y el mapa
+   fijo (position: sticky) deja de seguir la página */
+html, body { overflow-x: clip; }
 .zona-ficha, .zona-mapa { min-width: 0; }
 /* Botones del mapa: una fila unida, el elegido en tinta */
 .capas { display: flex; gap: 0; }
@@ -365,7 +367,6 @@ html, body { overflow-x: hidden; }
 .grupos-svg rect.trozo { cursor: pointer; }
 .grupos-svg rect.trozo:hover, .grupos-svg rect.trozo.marcado { stroke: var(--tinta); stroke-width: 1.5; }
 .info-trozo { font-size: var(--t2); min-height: 2.6em; margin: var(--e1) 0; }
-.notas-grafico summary { font-size: var(--t1); cursor: pointer; }
 .boton-colores {
   font: inherit; font-size: var(--t1); padding: var(--e1) var(--e3); min-height: 32px; cursor: pointer;
   background: var(--fondo); color: var(--tinta); border: 1px solid var(--borde-control); border-radius: var(--r);
@@ -396,10 +397,18 @@ html, body { overflow-x: hidden; }
   box-shadow: 0 4px 14px rgba(0,0,0,.25); font-size: var(--t2); font-weight: 600; max-width: calc(100% - 32px);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* «Ver el mapa», en el móvil, cuando el mapa ha quedado arriba: abajo a la derecha, para tapar menos texto */
+.ir-mapa { left: auto; right: var(--e4); transform: none; border: 0; font-family: inherit; min-height: 44px; cursor: pointer; }
 .cargando, .error { color: var(--tinta-suave); }
 
 /* Más información sobre las viviendas vacías (pestaña Vacías) y el enlace desde otras pestañas */
 .info-vacias, .plegado { border-top: 1px solid var(--borde); border-bottom: 1px solid var(--borde); margin: var(--e3) 0 var(--e4); }
+/* Dentro de un gráfico (sesión 5d): más ligero que un bloque de la ficha; dos plegados seguidos comparten la raya */
+.grafico .plegado { margin: var(--e2) 0 0; }
+.grafico .plegado + .plegado { margin-top: 0; border-top: 0; }
+.grafico .plegado > summary { font-size: var(--t2); padding: var(--e2) 0; }
+.grafico .plegado > summary::after { font-size: var(--t4); }
+.grafico .plegado > .notas { margin: 0 0 var(--e3); }
 .info-vacias h3 { font-size: var(--t3); font-weight: 600; margin: var(--e4) 0 var(--e1); }
 .info-vacias p, .info-vacias li { font-size: var(--t2); }
 .info-vacias p.fuente { font-size: var(--t1); }
@@ -480,6 +489,8 @@ html, body { overflow-x: hidden; }
 
 /* Pantallas anchas: a la izquierda, la cabeza y la ficha; a la derecha, el mapa, fijo */
 @media (min-width: 900px) {
+  /* La cabecera y las pestañas quedan fijas: lo que reciba el foco o un ancla no queda debajo */
+  html { scroll-padding-top: calc(var(--cabecera) + var(--pestanas)); }
   .cuerpo { display: grid; grid-template-columns: minmax(400px, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; }
   .zona-cabeza { grid-column: 1; grid-row: 1; padding: var(--e5) var(--e6) var(--e3); }
   .zona-ficha { grid-column: 1; grid-row: 2; padding: 0 var(--e6) var(--e7); }
@@ -500,6 +511,9 @@ html, body { overflow-x: hidden; }
 @media (max-width: 899px) {
   .cabecera { padding: var(--e2) var(--e4); gap: var(--e3); }
   .lista-pestanas { padding: 0 var(--e4); }
+  /* En una columna, la cabecera y las pestañas se van al bajar, como hasta el 9 de diciembre de 2026: antes el
+     overflow-x: hidden de body impedía que quedaran fijas, y el móvil no debe cambiar al arreglar el mapa fijo */
+  .cabecera, .pestanas { position: relative; top: auto; }
   .variables { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: var(--e4); }
   .variables::-webkit-scrollbar { display: none; }
   .variables button { white-space: nowrap; min-height: 40px; flex: none; }

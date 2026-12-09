@@ -865,11 +865,29 @@ const avisosDeCifra = (columna) => { const x = estado.cifras.get(columna); retur
 const VACIAS_DE_MAS = { provincia: ["35", "38", "15", "27", "32", "36", "01", "20", "48"], ccaa: ["05", "12", "16"] };
 const vaciasDeMas = (f) => f.nivel === "municipio" ? VACIAS_DE_MAS.provincia.indexOf(f.area.cod_provincia) >= 0 : (VACIAS_DE_MAS[f.nivel] || []).indexOf(f.codigo) >= 0;
 
-// `pie`: HTML que va al final (la cita de elDiario.es)
-function htmlGrafico(titulo, svg, tabla, notas, fuente, extra, pie) {
+// Las notas y la fuente de un gráfico (decisión del usuario, 8 de diciembre de 2026): con tres notas o más (la fuente no
+// cuenta), plegadas bajo «Cómo leer el gráfico, notas y fuente», como ya iban las del rango; con menos, a la vista. `items`:
+// el HTML de cada nota, ya escapado. `vista`: notas que dicen que el gráfico no es el que se esperaba; nunca se pliegan y
+// van como aviso. `abiertas`: sin plegar (un gráfico que ya va dentro de un plegado). También en «Gráficos de <lugar>»
+const TITULO_NOTAS = "Cómo leer el gráfico, notas y fuente";
+function htmlNotas(items, fuente, vista, abiertas) {
+  vista = vista || [];
+  const lista = items.length || fuente ? '<ul class="notas">' + items.map((n) => "<li>" + n + "</li>").join("") +
+    (fuente ? "<li>Fuente: " + esc(fuente) + ".</li>" : "") + "</ul>" : "";
+  const plegar = !abiertas && items.length + vista.length >= 3 && lista;
+  return avisosFila(vista) + (plegar ? plegado(TITULO_NOTAS, lista) : lista);
+}
+// Una nota que no se pliega (ver htmlNotas)
+const aLaVista = (texto) => ({ texto, aLaVista: true });
+
+// `notas`: textos, o aLaVista(texto). `pie`: HTML que va al final, siempre a la vista (la cita de elDiario.es o de Inside
+// Airbnb, que sus condiciones piden). `abiertas`: ver htmlNotas
+function htmlGrafico(titulo, svg, tabla, notas, fuente, extra, pie, abiertas) {
+  const vista = notas.filter((n) => n && n.aLaVista).map((n) => n.texto);
+  const items = notas.filter((n) => !(n && n.aLaVista)).map((n) => esc(n));
   return '<section class="grafico"><h2>' + esc(titulo) + "</h2>" + (extra || "") + svg +
     (tabla ? "<details><summary>Ver los datos del gráfico</summary>" + tabla + "</details>" : "") +
-    '<ul class="notas">' + notas.map((n) => "<li>" + esc(n) + "</li>").join("") + (fuente ? "<li>Fuente: " + esc(fuente) + ".</li>" : "") + "</ul>" + (pie || "") + "</section>";
+    htmlNotas(items, fuente, vista, abiertas) + (pie || "") + "</section>";
 }
 
 const tablaHtml = (cabecera, filas) => "<table><thead><tr>" + cabecera.map((c) => "<th>" + esc(c) + "</th>").join("") +
@@ -914,7 +932,7 @@ function htmlSerieTuristicas(s, medida) {
   const tabla = tablaHtml(["Medición", "Viviendas turísticas", "% de las viviendas", "Por cada cien habitadas", "Por cada cien alquiladas", "Aviso"],
     s.puntos.map((p) => [p.mes + " de " + p.anio, esc(p.texto), esc(p.texto_pct), esc(p.texto_por100p), esc(p.texto_por100),
       [p.aviso, p.aviso_por100].filter(Boolean).map((a) => "⚠ " + esc(a)).join("; ")]));
-  return htmlGrafico(titulo, svg, tabla, (nota ? [nota] : []).concat(s.notas), s.fuente, leyenda);
+  return htmlGrafico(titulo, svg, tabla, (nota ? [aLaVista(nota)] : []).concat(s.notas), s.fuente, leyenda);
 }
 
 // Alquiler de los pisos, 2011-2024: una línea; medida = m2 o mes
@@ -1023,10 +1041,10 @@ function htmlVariacion(f, columna) {
     ["Salario mediano bruto al año (" + esc(s.ambito) + ")", esc(s.salario.texto_inicio), esc(s.salario.texto_fin), esc(s.salario.texto)],
     ["Índice de precios de consumo (media anual; 2025 = 100; " + esc(s.ipc.ambito) + ")", numero(s.ipc.inicio, 1), numero(s.ipc.fin, 1), esc(s.ipc.texto)]]);
   const notas = [];
-  if (!conAlquiler) notas.push("Este lugar no tiene la subida del alquiler (ver los avisos): solo se ven el salario y los precios.");
+  if (!conAlquiler) notas.push(aLaVista("Este lugar no tiene la subida del alquiler (ver los avisos): solo se ven el salario y los precios."));
   notas.push(...notasSalarioIpc(s),
     "El alquiler es la mediana de los alquileres de pisos en vigor declarados a Hacienda (Ministerio de Vivienda): lo que pagan quienes ya tienen contrato, no el precio de los contratos nuevos. No es un índice de precios y la base crece de un año a otro.");
-  if (s.nota) notas.push(s.nota);
+  if (s.nota) notas.push(aLaVista(s.nota));
   return htmlGrafico(titulo, svgBarras(filas, titulo, conAlquiler ? ALT_ALQUILER : null), tabla, notas, null);
 }
 
@@ -1088,7 +1106,7 @@ function htmlSerieVenta(s, medida) {
   const ultimo = pts.length ? pts[pts.length - 1].x : null;
   const svg = svgLineas([{ nombre: titulo, color: colorTema("precio_venta"), pts }], pts[0].x, ultimo, 1, fmt, titulo, [2015, 2024, ultimo]);
   const tabla = tablaHtml(["Año", "Por m²", "Precio medio"], s.puntos.map((p) => [p.anio, esc(p.texto_m2), esc(p.texto_medio)]));
-  return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente);
+  return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente, "", "", true);
 }
 
 // La subida del precio de venta de 2015 a 2024, con la diferencia en euros, junto a la del salario y la del IPC; debajo,
@@ -1118,7 +1136,7 @@ function htmlVariacionVenta(f, medida) {
       ["Salario mediano bruto al año (" + esc(s.ambito) + ")", esc(s.salario.texto_inicio), esc(s.salario.texto_fin), esc(s.salario.texto_diferencia), esc(s.salario.texto)],
       ["Índice de precios de consumo (media anual; 2025 = 100; " + esc(s.ipc.ambito) + ")", numero(s.ipc.inicio, 1), numero(s.ipc.fin, 1), "—", esc(s.ipc.texto)]]));
   const notas = [NOTA_VENTA].concat(notasSalarioIpc(s));
-  if (s.nota) notas.push(s.nota);
+  if (s.nota) notas.push(aLaVista(s.nota));
   return htmlGrafico(titulo, svgBarras(filas, titulo, ALT_VENTA), tabla, notas, null, "", pie);
 }
 
@@ -1133,7 +1151,7 @@ function htmlSerieCompras(s, columna) {
   const svg = svgLineas([linea(extranjeros), linea(!extranjeros)], primero, ultimo, 1, (y) => numero(y, y % 1 ? 1 : 0) + "%", titulo, [primero, ultimo]);
   const tabla = tablaHtml(["Año", "Compraventas", "Todos los no residentes", "%", "Extranjeros no residentes", "%"],
     s.puntos.map((p) => [p.anio, esc(p.total), esc(p.nores), esc(p.texto_pct_nores), esc(p.ext), esc(p.texto_pct_ext)]));
-  return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente);
+  return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente, "", "", true);
 }
 function htmlCompras(f, columna) {
   const s = (f.series || {}).compras;
@@ -1158,7 +1176,7 @@ function htmlNotariado(s) {
   const svg = svgLineas(rotulada, todas[0].puntos[0].anio, ultimo.anio + 0.5, 0.5, (y) => numero(y, 0) + " €", titulo, [ultimo.anio + (ultimo.semestre - 1) / 2]);
   const tabla = tablaHtml(["Semestre"].concat(todas.map((l) => l.etiqueta)),
     todas[0].puntos.map((p, k) => [sem(p)].concat(todas.map((l) => l.puntos[k] ? esc(l.puntos[k].texto) : "sin dato"))));
-  return plegado("Precio por m² según quién compra (Notariado)", htmlGrafico(titulo, svg, tabla, s.notas, s.fuente));
+  return plegado("Precio por m² según quién compra (Notariado)", htmlGrafico(titulo, svg, tabla, s.notas, s.fuente, "", "", true));
 }
 
 // Lo que la pestaña añade debajo del gráfico: el Notariado
@@ -1519,14 +1537,11 @@ function htmlRango(f, columna) {
   let notas = c.notas.slice();
   if (refs.length) notas.push("Barras oscuras, desde cero: la subida del salario mediano (" + s.salario.texto + ", " + s.ambito + ") y la de los precios (" + s.ipc.texto + ", IPC de " + s.ipc.ambito + "), de " + s.anio_inicio + " a " + s.anio_fin + ".", ...notasSalarioIpc(s));
   notas = notas.filter((x, j) => notas.indexOf(x) === j);
-  // Las notas y la fuente, plegadas: son muchas (pedido por el usuario el 24 de octubre de 2026)
-  const pie = plegado("Cómo leer el gráfico, notas y fuente", '<ul class="notas">' + notas.map((x) => "<li>" + esc(x) + "</li>").join("") +
-    "<li>Fuente: " + esc(c.fuente) + ".</li></ul>");
   // Texto alternativo: la más baja, la más alta y las subidas de referencia
   const jMin = c.v.indexOf(Math.min(...c.v)), jMax = c.v.indexOf(Math.max(...c.v));
   const detalle = "Del área más baja, " + gr.nombres[c.i[jMin]] + " (" + c.t[jMin] + "), a la más alta, " + gr.nombres[c.i[jMax]] + " (" + c.t[jMax] + ")." +
     refs.map((r) => " " + r.nombre + ": " + r.texto + ".").join("") + " " + (/^alquiler/.test(columna) ? ALT_ALQUILER : ALT_VENTA);
-  return htmlGrafico(c.titulo, refs.length ? svgRangoSubida(gr, c, refs, c.titulo, detalle) : svgRango(gr, c, refs, c.titulo, detalle), tabla, [], null, leyenda, pie);
+  return htmlGrafico(c.titulo, refs.length ? svgRangoSubida(gr, c, refs, c.titulo, detalle) : svgRango(gr, c, refs, c.titulo, detalle), tabla, notas, c.fuente, leyenda);
 }
 // La cifra y, debajo, la que va con ella (la subida con el precio de 2024, y al revés)
 function htmlRangos(f, columna) {
@@ -2203,6 +2218,23 @@ async function iniciar() {
     ev.preventDefault();
     $("cabeza").scrollIntoView({ behavior: movimiento() });
     ev.currentTarget.hidden = true;
+  });
+  // «Ver el mapa», en el móvil: cuando el mapa queda arriba, fuera de la vista, un botón vuelve a él. Entonces ya se
+  // está en la ficha y «Ver la ficha» sobra. No con los gráficos del lugar en lugar del mapa.
+  const irMapa = $("ir-mapa"), zonaMapa = document.querySelector(".zona-mapa");
+  let pedido = false;
+  const verIrMapa = () => {
+    pedido = false;
+    const fuera = estrecha() && !!estado.ficha && !zonaMapa.classList.contains("con-graficos") &&
+      zonaMapa.getBoundingClientRect().bottom < 0;
+    if (fuera) $("ir-ficha").hidden = true;
+    irMapa.hidden = !fuera;
+  };
+  window.addEventListener("scroll", () => { if (!pedido) { pedido = true; requestAnimationFrame(verIrMapa); } }, { passive: true });
+  irMapa.addEventListener("click", () => {
+    irMapa.hidden = true;
+    zonaMapa.scrollIntoView({ behavior: movimiento() });
+    $("mapa").focus({ preventScroll: true });
   });
   // «Saltar a los datos del lugar»: «#contenido» no es una ruta, así que el foco se lleva por código (sin JavaScript, el
   // enlace funciona solo)
