@@ -26,7 +26,7 @@ const SOLO_COMPRA = /^(zonas_|municipios_venta$)/;
 const SIN_DATO = "#d6d6d6";
 // Color de cada tema, el de colores_proyecto (0_funciones.R): para la barra del lugar en las comparaciones
 const COLOR_TEMA = [[/^construidas_protegidas/, "#1baf7a"], [/^(turistic|airbnb_)/, "#e87ba4"], [/^(alquil|anuncio)/, "#eb6834"], [/^(no_principales|menos_de|uno_a)/, "#eda100"],
-  [/^vacia/, "#6250d6"], [/^(construid|anios_)/, "#3a3a38"], [/^(precio_venta|compras)/, "#2a78d6"]];
+  [/^vacia/, "#6250d6"], [/^(construid|anios_)/, "#3a3a38"], [/^(precio_venta|compra)/, "#2a78d6"], [/^lanzamientos/, "#eb6834"]];
 const AZUL_CLARO = "#9cc3ef";   // la otra medida del precio de venta, y la otra línea de las compras
 const GRIS = "#c9c7c0";
 const TINTA = "#22211f", TINTA_SUAVE = "#5c5a55", REJILLA = "#e4e2dc";
@@ -166,9 +166,13 @@ const conDato = (v) => { const x = estado.cifras.get(v.columna); return !!x && x
 // En el Resumen de España, la subida del alquiler va primero (decisión del usuario, 2 de noviembre de 2026); en los demás lugares, el orden de temas.json
 const GRUPO_PRIMERO_ESPANA = "Subida del alquiler y coste de vida";
 const resumenDeEspana = () => estado.tema === "resumen" && !!estado.ficha && estado.ficha.nivel === "nacional";
+// El Resumen abre con la subida del alquiler: España siempre (su cifra es un rango, sin valor) y cualquier otro lugar que la
+// tenga (decisión del usuario, 11 de diciembre de 2026); los que no, con su primera cifra. Una dirección con `v=` manda.
 function variablesDisponibles() {
   const disp = temaActual().variables.filter((v) => estado.col && estado.col.columnas[v.columna] && (!v.solo_con_dato || conDato(v)));
-  if (!resumenDeEspana()) return disp;
+  if (estado.tema !== "resumen" || !estado.ficha) return disp;
+  const subida = disp.find((v) => v.grupo === GRUPO_PRIMERO_ESPANA);
+  if (!subida || (!resumenDeEspana() && !conDato(subida))) return disp;
   return disp.filter((v) => v.grupo === GRUPO_PRIMERO_ESPANA).concat(disp.filter((v) => v.grupo !== GRUPO_PRIMERO_ESPANA));
 }
 const variableActual = () => variablesDisponibles().find((v) => v.columna === estado.columna) || null;
@@ -182,16 +186,12 @@ function gruposDisponibles() {
   return grupos;
 }
 
-// `columnaAuto`: la cifra la puso la página, no la eligió nadie, y no va en la dirección. En el Resumen: España abre siempre
-// con su primera cifra; al ir a otro lugar se sigue con esa cifra si el lugar la tiene (y entonces ya va en la dirección), y
-// si no, con la primera del lugar: la subida del alquiler falta en muchos municipios, que si no abrirían con «sin dato».
+// `columnaAuto`: la cifra la puso la página, no la eligió nadie, y no va en la dirección. En el Resumen, cada lugar abre con
+// su cifra de entrada (`variablesDisponibles()`): la subida del alquiler si la tiene, y si no, su primera cifra (la subida
+// falta en muchos municipios, que si no abrirían con «sin dato»). Una cifra elegida a mano se conserva.
 function ajustarVariable() {
   const disp = variablesDisponibles();
-  if (estado.columnaAuto && estado.tema === "resumen") {
-    const v = disp.find((x) => x.columna === estado.columna);
-    if (resumenDeEspana() || !v || !conDato(v)) estado.columna = null;
-    else if (v !== disp[0]) estado.columnaAuto = false;
-  }
+  if (estado.columnaAuto && estado.tema === "resumen") estado.columna = null;
   if (!disp.some((v) => v.columna === estado.columna)) {
     estado.columna = disp.length ? disp[0].columna : null;
     estado.columnaAuto = true;
@@ -464,12 +464,20 @@ function rayado() {
   return patronHueco;
 }
 
+// ¿Lleva el área el borde discontinuo? Sí, si su cifra tiene algún aviso, salvo el que la variable dice que no lo pone
+// (el del partido judicial en los desahucios: ya lo dice la línea gruesa)
+function avisoConBorde(p, j, v) {
+  const a = p["a" + j];
+  if (!a || !v) return !!a;
+  if (!v.aviso_sin_borde) return true;
+  return a.split(";").map((x) => x.trim()).some((x) => x && x !== v.aviso_sin_borde);
+}
 function estilo(feature) {
   const p = feature.properties;
   const j = indiceVariable();
   const v = j ? estado.meta.variables[j - 1] : null;
   const clase = v ? p["c" + j] : 0;
-  const conAviso = v && p["a" + j];
+  const conAviso = avisoConBorde(p, j, v);
   const elegida = esElegida(p);
   if (conCirculos()) return {
     fillColor: FONDO_GRIS, fillOpacity: quitarColores() ? 0 : 1,
@@ -523,7 +531,19 @@ function pintarCirculos() {
     return m;
   })).addTo(estado.mapa);
 }
-const circulosDelante = () => { if (estado.capaCirculos) estado.capaCirculos.bringToFront(); };
+const circulosDelante = () => {
+  if (estado.capaPartidos && estado.mapa.hasLayer(estado.capaPartidos)) estado.capaPartidos.bringToFront();
+  if (estado.capaCirculos) estado.capaCirculos.bringToFront();
+};
+// Partidos judiciales: línea gruesa encima de los municipios, solo con las cifras que van por partido (los desahucios)
+function verPartidos(v) {
+  const ver = !!(estado.capaPartidos && v && POR_PARTIDO.test(v.columna));
+  if (!estado.capaPartidos) return false;
+  if (ver && !estado.mapa.hasLayer(estado.capaPartidos)) estado.capaPartidos.addTo(estado.mapa);
+  if (!ver && estado.mapa.hasLayer(estado.capaPartidos)) estado.capaPartidos.remove();
+  if (ver) circulosDelante();
+  return ver;
+}
 
 async function verGrupo(grupo, encuadrarSiempre) {
   const datos = await cargar("mapas/" + grupo + ".json");
@@ -535,6 +555,7 @@ async function verGrupo(grupo, encuadrarSiempre) {
     if (estado.capaFondo) { estado.capaFondo.remove(); estado.capaFondo = null; }
     if (estado.capaPaises) { estado.capaPaises.remove(); estado.capaPaises = null; }
     if (estado.capaHuecos) { estado.capaHuecos.remove(); estado.capaHuecos = null; }
+    if (estado.capaPartidos) { estado.capaPartidos.remove(); estado.capaPartidos = null; }
     estado.grupo = grupo;
     estado.meta = datos.meta;
     estado.meta.titulo = tituloCapa(estado.meta.titulo);
@@ -575,6 +596,9 @@ async function verGrupo(grupo, encuadrarSiempre) {
         });
       },
     }).addTo(estado.mapa);
+    if (datos.meta.partidos) {
+      estado.capaPartidos = L.geoJSON(datos.meta.partidos, { interactive: false, style: { fill: false, color: TINTA, weight: 2.4, opacity: 0.9 } });
+    }
     // Canarias, desplazada, en un recuadro fino que no se puede pulsar
     if (datos.meta.caja_canarias) {
       estado.cajaCanarias = L.rectangle(datos.meta.caja_canarias, { interactive: false, fill: false, color: TINTA_SUAVE, weight: 1.5 }).addTo(estado.mapa);
@@ -615,6 +639,7 @@ function pintarLeyenda() {
   const j = indiceVariable();
   const f = estado.ficha;
   if (!j) {
+    verPartidos(null);
     const v = variableActual();
     let motivo;
     if (!v) motivo = "Este tema no tiene cifras para " + NOMBRE_NIVEL[f.nivel] + ".";
@@ -625,8 +650,9 @@ function pintarLeyenda() {
   }
   const v = m.variables[j - 1];
   const circulos = conCirculos();
+  const conPartidos = verPartidos(v);
   let hayAviso = false;
-  estado.porCodigo.forEach((capa) => { if (capa.feature.properties["a" + j]) hayAviso = true; });
+  estado.porCodigo.forEach((capa) => { if (avisoConBorde(capa.feature.properties, j, v)) hayAviso = true; });
   let h = "<h2>" + esc(m.titulo) + ": " + esc(sinFecha(v.titulo, v.fecha)) + "</h2><ul>";
   const forma = circulos ? "muestra redonda" : "muestra";
   h += v.clases.map((c) => '<li><span class="' + forma + '" style="background:' + c.color + '"></span>' +
@@ -634,6 +660,7 @@ function pintarLeyenda() {
   // Con círculos, las áreas sin capital no tienen dato, y ya lo dice el texto de debajo
   if (v.sin_dato && !circulos) h += '<li><span class="muestra" style="background:' + SIN_DATO + '"></span>' + esc(v.sin_dato_texto || "sin dato") + " (" + v.sin_dato + ")</li>";
   if (hayAviso) h += '<li><span class="' + forma + ' discontinua"></span>borde discontinuo: la cifra tiene aviso</li>';
+  if (conPartidos) h += '<li><span class="muestra" style="background:none;border:2.4px solid ' + TINTA + '"></span>línea gruesa: partido judicial (todos sus municipios tienen el mismo dato)</li>';
   if (m.huecos) h += '<li><span class="muestra rayada"></span>rayado: territorio que no pertenece a ningún municipio</li>';
   h += "</ul>";
   if (circulos) h += htmlTamanoCapitales(m.capitales, m.nivel);
@@ -1003,7 +1030,7 @@ function htmlComparar(f, columna, mas) {
   ctx.forEach((x, k) => {
     if (x.valor == null) return;
     const area = f.contexto.areas[k];
-    filas.push({ etiqueta: (k === 0 ? "" : "") + corto(area.titulo), valor: x.valor, texto: x.texto, destacada: k === 0,
+    filas.push({ etiqueta: k === 0 && mas.etiqueta ? mas.etiqueta : corto(area.titulo), valor: x.valor, texto: x.texto, destacada: k === 0,
       color: k === 0 ? colorTema(columna) : GRIS, enlace: area.enlace, avisos: k === 0 ? avisosDeCifra(columna) : [] });
   });
   const notas = ["Barras: este lugar (en color) y las áreas que lo contienen, hasta España (en gris). Cada área, con la cifra de su tabla; sus avisos, en su ficha."].concat(mas.notas || []);
@@ -1013,13 +1040,13 @@ function htmlComparar(f, columna, mas) {
   if (filas.length === 1) notas.push("Las áreas que contienen este lugar no tienen esta cifra.");
   const tabla = tablaHtml(["Área", "Cifra"], ctx.map((x, k) => {
     const a = f.contexto.areas[k];
-    return [k === 0 ? esc(a.titulo) : '<a href="' + direccion(a.nivel, a.enlace.split("/").pop()) + '">' + esc(a.titulo) + "</a>", esc(x.texto)];
+    return [k === 0 ? esc(mas.etiqueta || a.titulo) : '<a href="' + direccion(a.nivel, a.enlace.split("/").pop()) + '">' + esc(a.titulo) + "</a>", esc(x.texto)];
   }));
   const sinCifras = /vacias/.test(columna) && vaciasDeMas(f);
   return htmlGrafico(titulo, svgBarras(filas, titulo, null, sinCifras), tabla, notas, [c.fuente, fecha].filter(Boolean).join(", "), "", cita);
 }
 
-// Subidas del alquiler, del salario mediano y de los precios, de 2015 a 2024 (euros de cada año)
+// Subidas del alquiler, del salario neto medio y de los precios, de 2015 a 2024 (euros de cada año)
 function htmlVariacion(f, columna) {
   const s = f.salarios;
   const m2 = estado.cifras.get("alquiler_m2_variacion_pct_2015_2024"), mes = estado.cifras.get("alquiler_mes_variacion_pct_2015_2024");
@@ -1031,27 +1058,34 @@ function htmlVariacion(f, columna) {
     color: a.columna === columna ? colorTema("alquiler") : "#f5b08f", destacada: a.columna === columna, avisos: avisosDeCifra(a.columna) });
   if (!s) return "";
   const conAlquiler = filas.length > 0;
-  filas.push({ etiqueta: "Salario mediano (" + s.ambito + ")", valor: s.salario.variacion, texto: s.salario.texto, color: "#3a3a38" });
+  filas.push({ etiqueta: "Salario neto medio (" + s.ambito + ")", valor: s.salario.variacion, texto: s.salario.texto, color: "#3a3a38" });
   filas.push({ etiqueta: "Precios (IPC de " + s.ipc.ambito + ")", valor: s.ipc.variacion, texto: s.ipc.texto, color: "#8a8880" });
   const titulo = "Subida de " + s.anio_inicio + " a " + s.anio_fin + ": alquiler, salario y precios";
   const cifra = (c) => { const x = estado.cifras.get(c); return x ? esc(x.texto) : "sin dato"; };
   const tabla = tablaHtml(["", String(s.anio_inicio), String(s.anio_fin), "Subida"], [
     ["Alquiler mediano al mes (pisos)", cifra("alquiler_mes_mediana_2015"), cifra("alquiler_mes_mediana_2024"), mes ? esc(mes.texto) : "sin dato"],
     ["Alquiler mediano por m² (pisos)", cifra("alquiler_m2_mediana_2015"), cifra("alquiler_m2_mediana_2024"), m2 ? esc(m2.texto) : "sin dato"],
-    ["Salario mediano bruto al año (" + esc(s.ambito) + ")", esc(s.salario.texto_inicio), esc(s.salario.texto_fin), esc(s.salario.texto)],
+    ["Salario neto medio al año (" + esc(s.ambito) + ")", esc(s.salario.texto_inicio), esc(s.salario.texto_fin), esc(s.salario.texto)],
     ["Índice de precios de consumo (media anual; 2025 = 100; " + esc(s.ipc.ambito) + ")", numero(s.ipc.inicio, 1), numero(s.ipc.fin, 1), esc(s.ipc.texto)]]);
   const notas = [];
   if (!conAlquiler) notas.push(aLaVista("Este lugar no tiene la subida del alquiler (ver los avisos): solo se ven el salario y los precios."));
   notas.push(...notasSalarioIpc(s),
     "El alquiler es la mediana de los alquileres de pisos en vigor declarados a Hacienda (Ministerio de Vivienda): lo que pagan quienes ya tienen contrato, no el precio de los contratos nuevos. No es un índice de precios y la base crece de un año a otro.");
   if (s.nota) notas.push(aLaVista(s.nota));
-  return htmlGrafico(titulo, svgBarras(filas, titulo, conAlquiler ? ALT_ALQUILER : null), tabla, notas, null);
+  return htmlGrafico(titulo, svgBarras(filas, titulo, conAlquiler ? ALT_ALQUILER : null), tabla, notas, null, htmlFraseSalario(f, columna));
+}
+
+// En cuántas provincias subió el alquiler más que el salario de la propia provincia (España y comunidades; la escribe
+// preparar_datos.R, frase_salario_de). Encima del gráfico de la subida del alquiler, en la columna elegida
+function htmlFraseSalario(f, columna) {
+  const t = f.frase_salario && f.frase_salario[columna];
+  return t ? '<p class="frase-grafico">' + esc(t) + "</p>" : "";
 }
 
 // Notas del salario y del IPC, en las subidas del alquiler y del precio de venta
 function notasSalarioIpc(s) {
   return ["Euros de cada año, sin descontar la inflación: por eso va al lado la subida de los precios.",
-    "Salario: mediana de la ganancia bruta anual por trabajador de " + s.ambito + " (la mitad de los trabajadores gana menos y la otra mitad, más). " + s.salario.fuente + ".",
+    s.salario.aviso.replace("{ambito}", s.ambito) + " " + s.salario.fuente + ".",
     "Precios: " + s.ipc.fuente + ". El índice solo sirve para ver cuánto suben los precios en un mismo sitio: no dice si un sitio es más caro que otro." +
       (s.ipc.nivel === "provincia" ? " El INE recoge los precios de la provincia en su capital y en otros municipios que, juntos, tienen al menos el 30% de su población." : "")];
 }
@@ -1129,28 +1163,36 @@ function htmlVariacionVenta(f, medida) {
     const x = cifra(m, "variacion_pct_A0_A1");
     if (x && x.valor != null) filas.push({ etiqueta: nombres[m], valor: x.valor, texto: x.texto, color: m === medida ? colorTema("precio_venta") : AZUL_CLARO, destacada: m === medida, avisos: avisosDeCifra(x.columna) });
   }
-  filas.push({ etiqueta: "Salario mediano (" + s.ambito + ")", valor: s.salario.variacion, texto: s.salario.texto, color: "#3a3a38" });
+  filas.push({ etiqueta: "Salario neto medio (" + s.ambito + ")", valor: s.salario.variacion, texto: s.salario.texto, color: "#3a3a38" });
   filas.push({ etiqueta: "Precios (IPC de " + s.ipc.ambito + ")", valor: s.ipc.variacion, texto: s.ipc.texto, color: "#8a8880" });
   const tabla = tablaHtml(["", String(ANIOS_VENTA[0]), String(ANIOS_VENTA[1]), "Diferencia", "Subida"],
     orden.map((m) => [nombres[m], texto(m, "A0"), texto(m, "A1"), texto(m, "diferencia_A0_A1"), texto(m, "variacion_pct_A0_A1")]).concat([
-      ["Salario mediano bruto al año (" + esc(s.ambito) + ")", esc(s.salario.texto_inicio), esc(s.salario.texto_fin), esc(s.salario.texto_diferencia), esc(s.salario.texto)],
+      ["Salario neto medio al año (" + esc(s.ambito) + ")", esc(s.salario.texto_inicio), esc(s.salario.texto_fin), esc(s.salario.texto_diferencia), esc(s.salario.texto)],
       ["Índice de precios de consumo (media anual; 2025 = 100; " + esc(s.ipc.ambito) + ")", numero(s.ipc.inicio, 1), numero(s.ipc.fin, 1), "—", esc(s.ipc.texto)]]));
   const notas = [NOTA_VENTA].concat(notasSalarioIpc(s));
   if (s.nota) notas.push(aLaVista(s.nota));
   return htmlGrafico(titulo, svgBarras(filas, titulo, ALT_VENTA), tabla, notas, null, "", pie);
 }
 
-// Compras por no residentes, cada año de la serie: dos líneas, todos los no residentes y los extranjeros no residentes
+// Bloque «No residentes/nacionales» (nombre del usuario, 11 de diciembre de 2026), cada año de la serie: tres líneas, todos los no residentes, los
+// extranjeros no residentes y todos los extranjeros, residan o no en España (desde el 11 de diciembre de 2026). La de la
+// cifra elegida, en el color del tema y delante; las otras dos, en azul claro y gris
 function htmlSerieCompras(s, columna) {
-  const titulo = "Compras de vivienda por no residentes, en % de las compraventas, " + anios(s.puntos);
-  const extranjeros = /extranjeros/.test(columna);
-  const linea = (ext) => ({ nombre: ext ? "Extranjeros no residentes" : "Todos los no residentes", color: ext === extranjeros ? colorTema("compras") : AZUL_CLARO,
-    pts: s.puntos.map((p) => ({ x: p.anio, y: ext ? p.pct_ext : p.pct_nores, et: ext ? p.texto_pct_ext : p.texto_pct_nores, nombre: String(p.anio) })) });
+  const titulo = "Compras de vivienda según la residencia y la nacionalidad del comprador, en % de las compraventas, " + anios(s.puntos);
+  const tipos = {
+    nores: { nombre: "Todos los no residentes", y: "pct_nores", et: "texto_pct_nores" },
+    ext: { nombre: "Extranjeros no residentes", y: "pct_ext", et: "texto_pct_ext" },
+    todos: { nombre: "Todos los extranjeros (residentes o no)", y: "pct_todos", et: "texto_pct_todos" } };
+  const elegida = /extranjeros_no_residentes/.test(columna) ? "ext" : /^compras_extranjeros_pct/.test(columna) ? "todos" : "nores";
+  const orden = [elegida].concat(["nores", "ext", "todos"].filter((t) => t !== elegida));
+  const colores = [colorTema("compras"), AZUL_CLARO, "#8a8880"];
+  const lineas = orden.map((t, i) => ({ nombre: tipos[t].nombre, color: colores[i],
+    pts: s.puntos.map((p) => ({ x: p.anio, y: p[tipos[t].y], et: p[tipos[t].et], nombre: String(p.anio) })) }));
   const ultimo = s.puntos[s.puntos.length - 1].anio;
   const primero = s.puntos[0].anio;
-  const svg = svgLineas([linea(extranjeros), linea(!extranjeros)], primero, ultimo, 1, (y) => numero(y, y % 1 ? 1 : 0) + "%", titulo, [primero, ultimo]);
-  const tabla = tablaHtml(["Año", "Compraventas", "Todos los no residentes", "%", "Extranjeros no residentes", "%"],
-    s.puntos.map((p) => [p.anio, esc(p.total), esc(p.nores), esc(p.texto_pct_nores), esc(p.ext), esc(p.texto_pct_ext)]));
+  const svg = svgLineas(lineas, primero, ultimo, 1, (y) => numero(y, y % 1 ? 1 : 0) + "%", titulo, [primero, ultimo]);
+  const tabla = tablaHtml(["Año", "Compraventas", "Todos los no residentes", "%", "Extranjeros no residentes", "%", "Todos los extranjeros", "%"],
+    s.puntos.map((p) => [p.anio, esc(p.total), esc(p.nores), esc(p.texto_pct_nores), esc(p.ext), esc(p.texto_pct_ext), esc(p.todos), esc(p.texto_pct_todos)]));
   return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente, "", "", true);
 }
 function htmlCompras(f, columna) {
@@ -1159,6 +1201,96 @@ function htmlCompras(f, columna) {
   return htmlComparar(f, columna, {
     notas: ["Se mide a quien compra: no hay datos publicados de quien vende. Cifra de " + a0 + " a " + a1 + " juntos: compras de esos años ÷ compraventas de esos años (no es la media de los % de cada año). Cada año, en la serie."],
     pie: s ? plegado("Ver la serie entera, " + anios(s.puntos), htmlSerieCompras(s, columna)) : "" });
+}
+
+// Lanzamientos por la LAU por cada 100 alquiladas (2t): el lugar frente a las áreas que lo contienen, con la media de
+// 2022–2024, y debajo, plegada, la serie de cada año (en el municipio, la de su partido judicial)
+function htmlSerieLanzamientos(s) {
+  const anuales = s.puntos.filter((p) => !p.trimestres);
+  const primero = Number(anuales[0].periodo), ultimo = Number(anuales[anuales.length - 1].periodo);
+  const titulo = "Desahucios ejecutados por cada 100 viviendas alquiladas, cada año, " + primero + "–" + ultimo + (s.partido ? " (partido judicial de " + s.partido.nombre + ")" : "");
+  const linea = { nombre: s.partido ? "Partido judicial de " + s.partido.nombre : "Este lugar", color: colorTema("lanzamientos"),
+    pts: anuales.map((p) => ({ x: Number(p.periodo), y: p.valor, et: p.texto, nombre: p.periodo })) };
+  const svg = svgLineas([linea], primero, ultimo, 1, (y) => numero(y, 2), titulo, [primero, ultimo]);
+  const tabla = tablaHtml(["Periodo", "Desahucios ejecutados", "Por cada 100 alquiladas", "Aviso"],
+    s.puntos.map((p) => [p.trimestres ? "Últimos cuatro trimestres (" + esc(p.periodo) + ")" : esc(p.periodo), esc(p.lanzamientos), esc(p.texto), p.aviso ? "⚠ " + esc(p.aviso) : ""]));
+  return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente, "", "", true);
+}
+function htmlLanzamientos(f, columna) {
+  const s = (f.series || {}).lanzamientos;
+  const notas = ["Desahucios ejecutados en juicios de alquiler («lanzamientos» de la Ley de Arrendamientos Urbanos, en la estadística del CGPJ: impago del alquiler y fin del contrato), de media en un año de 2022 a 2024, por cada 100 viviendas en alquiler del Censo 2021. Incluyen locales y otros inmuebles alquilados y algunas entregas voluntarias de la llave: no son todos desalojos de hogares por impago."];
+  if (s && s.partido) notas.push("Por debajo de la provincia el CGPJ solo da los desahucios por partido judicial: la barra de este municipio es la de todo el partido judicial de " + s.partido.nombre + (s.partido.municipios > 1 ? " (" + s.partido.municipios + " municipios)" : "") + ".");
+  // El municipio lleva la cifra de su partido judicial: la barra lo dice (decisión del usuario, 11 de diciembre de 2026)
+  const etiqueta = s && s.partido && s.partido.municipios > 1 ? "Partido judicial de " + s.partido.nombre + " (" + s.partido.municipios + " municipios)" : null;
+  return htmlComparar(f, columna, { notas: notas, etiqueta: etiqueta, pie: s ? plegado("Ver la serie de cada año", htmlSerieLanzamientos(s)) : "" });
+}
+
+// Trimestres: «2025T1» → 2025 (eje) y «1.er trimestre de 2025» (texto)
+const xTrimestre = (per) => Number(per.slice(0, 4)) + (Number(per.slice(5)) - 1) / 4;
+const nombreTrimestre = (per) => ({ 1: "1.er", 2: "2.º", 3: "3.er", 4: "4.º" })[per.slice(5)] + " trimestre de " + per.slice(0, 4);
+const cuadroLeyenda = (c) => '<svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" fill="' + c + '"/></svg> ';
+
+// Compraventas con y sin hipoteca (Notariado, prompt 57): columnas apiladas por trimestre, con hipoteca abajo (color del
+// tema) y sin hipoteca encima (azul claro), en % de las compraventas; suman 100. Un trimestre sin cifra queda sin columna.
+function htmlSerieHipoteca(s) {
+  const pts = s.puntos, ult = pts[pts.length - 1];
+  const titulo = "Compraventas con y sin hipoteca, por trimestre, " + pts[0].periodo.slice(0, 4) + "–" + ult.periodo.slice(0, 4) + (s.de ? " (" + s.de + ")" : "");
+  const W = anchoGrafico(), H = estrecha() ? 230 : 260, m = { izq: 46, der: 12, arr: 14, abj: 30 };
+  const x0 = xTrimestre(pts[0].periodo), x1 = xTrimestre(ult.periodo) + 0.25;
+  const sx = (x) => m.izq + ((x - x0) / (x1 - x0)) * (W - m.izq - m.der);
+  const { g: base, sy } = marco(W, H, m, 100, (y) => numero(y, 0) + "%", Math.ceil(x0), Math.floor(x1), sx, Math.ceil((x1 - x0) / (W < 420 ? 4 : W < 600 ? 6 : 8)));
+  const paso = sx(x0 + 0.25) - sx(x0), hueco = paso > 5 ? 1 : 0.5, ancho = Math.max(paso - hueco, 0.8);
+  const con = colorTema("compraventas"), sin = AZUL_CLARO;
+  let g = base;
+  for (const p of pts) {
+    if (p.con == null) continue;
+    const x = sx(xTrimestre(p.periodo)) + hueco / 2, yc = sy(p.con);
+    const t = esc(nombreTrimestre(p.periodo) + ": " + p.texto_con + " con hipoteca y " + p.texto_sin + " sin hipoteca" + (p.aviso ? " (" + p.aviso + ")" : ""));
+    g += '<rect x="' + x + '" y="' + yc + '" width="' + ancho + '" height="' + Math.max(sy(0) - yc, 0) + '" fill="' + con + '"><title>' + t + "</title></rect>" +
+      '<rect x="' + x + '" y="' + sy(100) + '" width="' + ancho + '" height="' + Math.max(yc - sy(100) - 1, 0) + '" fill="' + sin + '"><title>' + t + "</title></rect>";
+  }
+  // El último trimestre, rotulado: su % con hipoteca, encima de su columna
+  const ultCon = pts.filter((p) => p.con != null).pop();
+  if (ultCon) g += '<text x="' + (sx(xTrimestre(ultCon.periodo)) + ancho / 2) + '" y="' + (sy(ultCon.con) - 6) + '" text-anchor="end" font-size="12" font-weight="600" fill="' + TINTA +
+    '" stroke="#fff" stroke-width="3" paint-order="stroke">' + esc(ultCon.texto_con) + "</text>";
+  const detalle = ultCon ? nombreTrimestre(ultCon.periodo) + ": " + ultCon.texto_con + " con hipoteca y " + ultCon.texto_sin + " sin hipoteca." : "";
+  const leyenda = '<div class="leyenda-meses"><span>' + cuadroLeyenda(con) + "Con hipoteca</span><span>" + cuadroLeyenda(sin) + "Sin hipoteca</span></div>";
+  const svg = abrirSvg(W, H, titulo, detalle) + g + "</svg>";
+  const tabla = tablaHtml(["Trimestre", "Compraventas", "Préstamos para comprar vivienda", "Con hipoteca", "Sin hipoteca", "Aviso"],
+    pts.map((p) => [esc(nombreTrimestre(p.periodo)), esc(p.compraventas), esc(p.prestamos), esc(p.texto_con), esc(p.texto_sin), p.aviso ? "⚠ " + esc(p.aviso) : ""]));
+  return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente, leyenda, "", true);
+}
+function htmlHipoteca(f, columna) {
+  const s = (f.series || {}).hipoteca;
+  const notas = ["Préstamos hipotecarios para comprar vivienda ÷ compraventas de vivienda, los dos ante notario, en 2025. Una compra pagada con un préstamo personal, con dinero de la familia o con una hipoteca sobre otra vivienda cuenta como «sin hipoteca»."];
+  if (s && s.de) notas.push("El Notariado no da las provincias: la barra de esta provincia es la de toda su comunidad (" + s.de + ").");
+  return htmlComparar(f, columna, { notas: notas, pie: s ? plegado("Ver la serie por trimestre, desde " + s.puntos[0].periodo.slice(0, 4), htmlSerieHipoteca(s)) : "" });
+}
+
+// Compras por todos los extranjeros (prompt 57): por trimestre desde 2017, la línea de Registradores (inscripciones; la
+// del lugar, en el color del tema) y la del Ministerio (escrituras ante notario, en gris), cada una con su fuente en la
+// leyenda y en la tabla, para que no se confundan (decisión del usuario, 11 de diciembre de 2026)
+function htmlSerieExtranjeros(s) {
+  const linea = (nombre, color, puntos) => ({ nombre, color, pts: (puntos || []).filter((p) => p.valor != null).map((p) => ({ x: xTrimestre(p.periodo), y: p.valor, et: p.texto, nombre: nombreTrimestre(p.periodo) })) });
+  const lineas = [linea("Registradores (compras inscritas en el registro)", colorTema("compras"), s.registradores),
+                  linea("Ministerio de Vivienda (escrituras ante notario)", "#3a3a38", s.ministerio)].filter((l) => l.pts.length);
+  const xs = lineas.flatMap((l) => l.pts.map((p) => p.x));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const titulo = "Compras de vivienda por extranjeros, en % de las compraventas, por trimestre, " + Math.floor(x0) + "–" + Math.floor(x1);
+  const svg = svgLineas(lineas, x0, x1, 0.25, (y) => numero(y, y % 1 ? 1 : 0) + "%", titulo, [lineas[0].pts[0].x, lineas[0].pts[lineas[0].pts.length - 1].x]);
+  const per = Array.from(new Set([].concat(s.registradores || [], s.ministerio || []).map((p) => p.periodo))).sort();
+  const de = (lista, p) => (lista || []).find((q) => q.periodo === p);
+  const tabla = tablaHtml(["Trimestre", "Registradores", "Ministerio de Vivienda", "Aviso"], per.map((p) => {
+    const r = de(s.registradores, p), mm = de(s.ministerio, p);
+    return [esc(nombreTrimestre(p)), r ? esc(r.texto) : "sin dato", mm ? esc(mm.texto) : "sin dato", r && r.aviso ? "⚠ " + esc(r.aviso) : ""];
+  }));
+  return htmlGrafico(titulo, svg, tabla, s.notas, s.fuente, "", "", true);
+}
+function htmlExtranjerosRegistradores(f, columna) {
+  const s = (f.series || {}).extranjeros;
+  return htmlComparar(f, columna, {
+    notas: ["Todos los compradores de nacionalidad extranjera, residan o no en España, en 2025, según las compras inscritas en el registro. La de arriba, «Todos los extranjeros (residentes o no)», es la del Ministerio (escrituras ante notario, 2022–2025 juntos), que sale unos 3 puntos más alta."],
+    pie: s ? plegado("Ver la serie por trimestre, junto a la del Ministerio", htmlSerieExtranjeros(s)) : "" });
 }
 
 // Precio por m² según quién compra (Notariado), por semestre: dato secundario, plegado, en España y en las comunidades
@@ -1440,7 +1572,24 @@ function svgRangoSubida(gr, c, refs, titulo, detalle) {
   const nAbajo = Math.max(0, ...rot.filter((r) => r.lado === "b").map((r) => r.q + 1));
   const tira = tiraClases(c, sx, lo, hi, W);
   const y0 = tira.alto + Math.max(16, nArriba * alto + 5) + semi;
-  const yEje = y0 + semi + nAbajo * alto + 15, H = yEje + 4;
+  const yEje = y0 + semi + nAbajo * alto + 15;
+  // Texto de cada barra: dentro de la barra, salvo si alguna bola lo pisa (casi siempre en el precio de venta; D6 de
+  // proxima_publicacion.md, 12 de diciembre de 2026): entonces los dos, debajo del eje, como leyenda con el color de su barra
+  const x0 = sx(0);
+  const textoBarra = (r) => (anchoTexto(r.nombre + " " + r.texto) * 0.93 < Math.abs(sx(r.valor) - x0) - 8 ? r.nombre : r.corto) + " " + r.texto;
+  const pisada = refs.some((r) => { const a = x0 + 6, b = a + anchoTexto(textoBarra(r)) * 0.93;
+    return c.i.some((k, j) => sx(c.v[j]) + radio(k) > a && sx(c.v[j]) - radio(k) < b); });
+  const leyenda = [];
+  if (pisada) {
+    let x = izq, fila = 0;
+    refs.forEach((r) => {
+      const ancho = 14 + anchoTexto(r.nombre + " " + r.texto);
+      if (x > izq && x + ancho > W - 2) { x = izq; fila++; }
+      leyenda.push({ r, x, fila });
+      x += ancho + 16;
+    });
+  }
+  const H = yEje + 4 + (leyenda.length ? (Math.max(...leyenda.map((l) => l.fila)) + 1) * 18 + 4 : 0);
   const yA = (q) => y0 - semi - 5 - q * alto, yB = (q) => y0 + semi + 13 + q * alto;
   let s = tira.svg;
   for (const [x, rotulo] of marcasEje) {
@@ -1448,16 +1597,21 @@ function svgRangoSubida(gr, c, refs, titulo, detalle) {
     if (!cero) s += '<line x1="' + sx(x) + '" x2="' + sx(x) + '" y1="' + (y0 - semi) + '" y2="' + (yEje - 12) + '" stroke="' + REJILLA + '"/>';
     s += '<text x="' + sx(x) + '" y="' + yEje + '" text-anchor="middle" font-size="12" font-weight="' + (cero ? 700 : 400) + '" fill="' + (cero ? TINTA : TINTA_SUAVE) + '">' + esc(rotulo) + "</text>";
   }
-  // Barras detrás de las bolas; su texto, delante de todo (más abajo)
-  const x0 = sx(0);
+  // Barras detrás de las bolas; su texto, delante de todo (más abajo), o en la leyenda de debajo del eje
   let textos = "";
   refs.forEach((r, q) => {
     const y = q === 0 ? y0 - semi : y0 + 0.5, h = semi - 0.5, ancho = sx(r.valor) - x0;
     s += '<rect x="' + Math.min(x0, x0 + ancho) + '" y="' + y + '" width="' + Math.abs(ancho) + '" height="' + h + '" fill="' + r.color + '"><title>' + esc(r.nombre + ": " + r.texto) + "</title></rect>";
+    if (pisada) return;
     const nombre = anchoTexto(r.nombre + " " + r.texto) * 0.93 < ancho - 8 ? r.nombre : r.corto;
     textos += '<text x="' + (x0 + 6) + '" y="' + (y + h / 2 + 4) + '" font-size="12" fill="#fff" stroke="' + TINTA + '" stroke-width="3.5" paint-order="stroke" pointer-events="none">' +
       esc(nombre) + ' <tspan font-weight="700">' + esc(r.texto) + "</tspan></text>";
   });
+  for (const l of leyenda) {
+    const y = yEje + 22 + l.fila * 18;
+    s += '<rect x="' + l.x + '" y="' + (y - 10) + '" width="10" height="10" fill="' + l.r.color + '"/>' +
+      '<text x="' + (l.x + 14) + '" y="' + y + '" font-size="12" fill="' + TINTA + '">' + esc(l.r.nombre) + ' <tspan font-weight="700">' + esc(l.r.texto) + "</tspan></text>";
+  }
   s += '<line x1="' + x0 + '" x2="' + x0 + '" y1="' + (y0 - semi) + '" y2="' + (yEje - 12) + '" stroke="' + TINTA + '" stroke-width="1.5"/>';
   s += '<line x1="' + sx(c.v[0]) + '" x2="' + sx(c.v[n - 1]) + '" y1="' + y0 + '" y2="' + y0 + '" stroke="#d9d7d0" stroke-width="6" stroke-linecap="round"/>';
   const orden = c.i.map((k, j) => j).sort((a, b) => radio(c.i[b]) - radio(c.i[a]));
@@ -1524,7 +1678,7 @@ function htmlRango(f, columna) {
   const gr = { ...f.rangos.grupos[c.grupo] };
   for (const a of ["codigos", "nombres", "pesos", "textos_peso"]) gr[a] = [].concat(gr[a]);
   const refs = c.subida && s ? [
-    { valor: s.salario.variacion, texto: s.salario.texto, nombre: "Salario mediano (" + s.ambito + ")", corto: "Salario", color: "#3a3a38" },
+    { valor: s.salario.variacion, texto: s.salario.texto, nombre: "Salario neto medio (" + s.ambito + ")", corto: "Salario", color: "#3a3a38" },
     { valor: s.ipc.variacion, texto: s.ipc.texto, nombre: "Precios (IPC de " + s.ipc.ambito + ")", corto: "IPC", color: "#6b6963" }] : [];
   const presentes = c.clases.filter((x, j) => c.k.indexOf(j + 1) >= 0);
   const leyenda = clasesDeTira(c.clases) ? "" : '<div class="leyenda-meses">' + presentes.map((x) => '<span><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="' +
@@ -1535,13 +1689,14 @@ function htmlRango(f, columna) {
   });
   const tabla = tablaHtml(["Área", "Cifra", "Habitantes"], filas);
   let notas = c.notas.slice();
-  if (refs.length) notas.push("Barras oscuras, desde cero: la subida del salario mediano (" + s.salario.texto + ", " + s.ambito + ") y la de los precios (" + s.ipc.texto + ", IPC de " + s.ipc.ambito + "), de " + s.anio_inicio + " a " + s.anio_fin + ".", ...notasSalarioIpc(s));
+  if (refs.length) notas.push("Barras oscuras, desde cero: la subida del salario neto medio (" + s.salario.texto + ", " + s.ambito + ") y la de los precios (" + s.ipc.texto + ", IPC de " + s.ipc.ambito + "), de " + s.anio_inicio + " a " + s.anio_fin + ".", ...notasSalarioIpc(s));
   notas = notas.filter((x, j) => notas.indexOf(x) === j);
   // Texto alternativo: la más baja, la más alta y las subidas de referencia
   const jMin = c.v.indexOf(Math.min(...c.v)), jMax = c.v.indexOf(Math.max(...c.v));
   const detalle = "Del área más baja, " + gr.nombres[c.i[jMin]] + " (" + c.t[jMin] + "), a la más alta, " + gr.nombres[c.i[jMax]] + " (" + c.t[jMax] + ")." +
     refs.map((r) => " " + r.nombre + ": " + r.texto + ".").join("") + " " + (/^alquiler/.test(columna) ? ALT_ALQUILER : ALT_VENTA);
-  return htmlGrafico(c.titulo, refs.length ? svgRangoSubida(gr, c, refs, c.titulo, detalle) : svgRango(gr, c, refs, c.titulo, detalle), tabla, notas, c.fuente, leyenda);
+  return htmlGrafico(c.titulo, refs.length ? svgRangoSubida(gr, c, refs, c.titulo, detalle) : svgRango(gr, c, refs, c.titulo, detalle), tabla, notas, c.fuente,
+    (refs.length ? htmlFraseSalario(f, columna) : "") + leyenda);
 }
 // La cifra y, debajo, la que va con ella (la subida con el precio de 2024, y al revés)
 function htmlRangos(f, columna) {
@@ -1598,6 +1753,9 @@ function graficoPropio(f, v) {
     case "venta_m2": return htmlVariacionVenta(f, "m2");
     case "venta_medio": return htmlVariacionVenta(f, "medio");
     case "compras": return htmlCompras(f, v.columna);
+    case "lanzamientos": return htmlLanzamientos(f, v.columna);
+    case "hipoteca": return htmlHipoteca(f, v.columna);
+    case "extranjeros": return htmlExtranjerosRegistradores(f, v.columna);
     default: return "";
   }
 }
@@ -1675,7 +1833,14 @@ const enlaceArea = (nivel, p, cifra) => '<a href="' + esc(direccion(nivel, p.cod
   (cifra ? '<span class="area-nombre">' + esc(nombreArea(p)) + "</span>" + SEP + '<span class="area-cifra">' + esc(cifra) + "</span>" : esc(nombreArea(p))) + "</a>";
 const queEsVariable = (f, v) => { const c = estado.col.columnas[v.columna] || {}; return '<p class="explora-que">' + queEsCifra(c, v) + "</p>"; };
 
+// Los lanzamientos (2t) van por partido judicial: los municipios de un partido llevan todos su cifra, así que ni las
+// puntas de los municipios de dentro ni los municipios más cercanos dicen nada del lugar
+const POR_PARTIDO = /^lanzamientos_/;
+// Las compraventas con y sin hipoteca (Notariado) no tienen provincias: cada una lleva la de su comunidad, así que las
+// puntas de las provincias de España o de una comunidad tampoco dicen nada (11 de diciembre de 2026)
+const SIN_PROVINCIAS = /^compraventas_(con|sin)_hipoteca_/;
 async function htmlDentro(f, v) {
+  if (POR_PARTIDO.test(v.columna) || SIN_PROVINCIAS.test(v.columna)) return "";
   const grupos = ((f.mapa && f.mapa.hijos) || []).filter((g) => !/^(zonas|municipios_venta)/.test(g));
   for (const g of grupos) {
     const m = await cargar("mapas/" + g + ".json");
@@ -1703,6 +1868,7 @@ function centroContorno(g) {
   return [(x0 + x1) / 2, (y0 + y1) / 2];
 }
 async function htmlCercanos(f, v) {
+  if (POR_PARTIDO.test(v.columna)) return "";
   if (f.nivel !== "municipio" || !f.mapa || !f.mapa.grupo) return "";
   const m = await cargar("mapas/" + f.mapa.grupo + ".json");
   const yo = m.features.find((x) => x.properties.codigo === f.codigo);
@@ -1924,10 +2090,10 @@ async function verFicha(nivel, codigo) {
 
 // --- Página de fuentes -----------------------------------------------------------------------------------
 
-async function verFuentes() {
+async function verFuentes(seccion) {
   const d = await cargar("fuentes.json");
   let h = '<div class="fuentes-pagina">' +
-    "<p>Las cifras salen de las tablas por nivel del proyecto. Algunas las calcula esta página con columnas de esas tablas: lo dice el «qué es» de cada una; los gráficos usan además las series de las que salen las tablas, el salario mediano y el IPC. Cada bloque de la ficha dice su fuente y su fecha; aquí están todas juntas, con los niveles en que se usa cada una.</p>";
+    "<p>Las cifras salen de las tablas por nivel del proyecto. Algunas las calcula esta página con columnas de esas tablas: lo dice el «qué es» de cada una; los gráficos usan además las series de las que salen las tablas, el salario neto medio y el IPC. Cada bloque de la ficha dice su fuente y su fecha; aquí están todas juntas, con los niveles en que se usa cada una.</p>";
   for (const b of d.bloques) {
     h += "<section><h2>" + esc(b.titulo) + "</h2><ul>" + b.fuentes.map((x) => "<li>" + esc(x.fuente || "sin fuente indicada") +
       (x.fecha ? ", " + esc(x.fecha) : "") + " <span class=\"fuente\">(" + esc(x.niveles) + ")</span></li>").join("") + "</ul>";
@@ -1947,6 +2113,19 @@ async function verFuentes() {
   }
   h += "</div>";
   abrirVentana("Fuentes y fechas", h);
+  irASeccion(seccion);
+}
+
+// «#/fuentes/licencia» y «#/proyecto/citar» (enlaces del pie de página): la ventana se abre en ese apartado, con el foco
+// en su título
+const SECCIONES_VENTANA = { licencia: "#licencia", citar: ".proyecto-citar" };
+function irASeccion(seccion) {
+  const apartado = Object.hasOwn(SECCIONES_VENTANA, seccion || "") && $("ventana-cuerpo").querySelector(SECCIONES_VENTANA[seccion]);
+  if (!apartado) return;
+  const titulo = apartado.querySelector("h2") || apartado;
+  titulo.tabIndex = -1;
+  apartado.scrollIntoView({ block: "start" });
+  titulo.focus({ preventScroll: true });
 }
 
 // --- Ventana de «Fuentes» y «Sobre el proyecto» -------------------------------------------------------------------
@@ -1984,9 +2163,27 @@ const esRutaVentana = () => /^#\/(fuentes|proyecto)\b/.test(location.hash);
 
 // --- Página «Sobre el proyecto»: proyecto personal y comentarios (comentarios.md) --------------------------------
 
-// Temporal: el aviso corregido el 31 de octubre de 2026, para publicarlo sin un zip de datos nuevo. Es el de texto_comentarios.md;
-// con el próximo zip, proyecto.json ya lo lleva: quitar esta constante y volver a usar d.aviso_comentarios.
-const AVISO_COMENTARIOS = "<p>Esta página no usa cookies: contamos las visitas de forma anónima, con GoatCounter. El formulario es un servicio de Google, que sí puede usar cookies. Solo se abre si pulsas el botón. Si aceptas, tu comentario puede publicarse en esta página, con su respuesta.</p>";
+// Pie de página (sesión 6b del rediseño): una copia en la portada, y el enlace del formulario y la fecha de los datos, de
+// proyecto.json (la fecha la escribe preparar_datos.R). Hasta que se lean, o si faltan, esas dos líneas siguen ocultas
+function iniciarPie() {
+  const pie = document.querySelector("body > .pie"), cuerpoPortada = document.querySelector(".portada-cuerpo");
+  if (pie && cuerpoPortada) cuerpoPortada.appendChild(pie.cloneNode(true));
+  cargar("proyecto.json").then((d) => {
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha_datos || "") ? d.fecha_datos : null;
+    document.querySelectorAll(".pie").forEach((p) => {
+      if (d.formulario && d.formulario.ver) {
+        p.querySelector(".pie-comentario a").href = d.formulario.ver;
+        p.querySelector(".pie-comentario").hidden = false;
+      }
+      if (fecha) {
+        const t = p.querySelector(".pie-fecha time");
+        t.dateTime = fecha;
+        t.textContent = new Date(fecha + "T12:00:00Z").toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+        p.querySelector(".pie-fecha").hidden = false;
+      }
+    });
+  }).catch(() => {});
+}
 
 // Cómo citar la página: la dirección es la de donde se está viendo, y la fecha, la de hoy (31 de octubre de 2026)
 function htmlComoCitar() {
@@ -1998,15 +2195,16 @@ function htmlComoCitar() {
 
 // Textos y enlaces de proyecto.json. El formulario de Google se abre en otra ventana, solo al pulsar el botón (sin cookies de Google
 // hasta entonces); la lista de resueltos sale de una hoja pública que escribe una persona: siempre con textContent.
-async function verProyecto() {
+async function verProyecto(seccion) {
   const d = await cargar("proyecto.json");
   abrirVentana("Sobre el proyecto", '<div class="proyecto-pagina">' +
     // Los títulos del texto, h2 (vienen como h3, y bajo el h1 de la ventana no hay h2 antes); arreglarlo en preparar_datos.R
     '<div class="proyecto-texto">' + d.texto.replace(/<(\/?)h3\b/g, "<$1h2") + "</div>" +
     '<aside class="proyecto-comentar"><h2>Hacer un comentario</h2>' + d.intro_comentarios +
       '<p><a class="boton-formulario" href="' + esc(d.formulario.ver) + '" target="_blank" rel="noopener" aria-label="Abrir el formulario de comentarios (se abre en Google, en otra pestaña)">Abrir el formulario (se abre en Google)</a></p>' +
-      '<div class="aviso-formulario">' + AVISO_COMENTARIOS + "</div>" + htmlComoCitar() + "</aside>" +
+      '<div class="aviso-formulario">' + d.aviso_comentarios + "</div>" + htmlComoCitar() + "</aside>" +
     '<section class="proyecto-resueltos"><h2>Comentarios y dudas resueltos</h2><div id="resueltos"></div></section></div>');
+  irASeccion(seccion);
   pintarResueltos(d.hoja_resueltos);
 }
 
@@ -2081,7 +2279,168 @@ async function buscar(q) {
   const r = indice.filter((x) => palabras.every((p) => x.n.includes(p)));
   const empieza = (x) => x.nombre.startsWith(nq) || x.natural.startsWith(nq);
   r.sort((a, b) => (empieza(b) - empieza(a)) || (nivelDe(a.e) - nivelDe(b.e)) || (a.t.length - b.t.length));
-  return r.slice(0, 12);
+  // Primero los lugares, como siempre; después, si lo escrito tiene un municipio y algo más, las direcciones
+  let dirs = [];
+  try { dirs = await buscarDireccion(q); } catch (e) { dirs = []; }
+  return r.slice(0, 12).concat(dirs);
+}
+
+// --- Búsqueda por dirección (prompt 58, 11 de diciembre de 2026) --------------------------------------------------
+// «Feria 10, Sevilla» -> la sección censal del portal, según el Callejero del Censo Electoral del INE de enero de 2021
+// (calles/<municipio>.json, que escribe calles.R). Todo se busca en la página: lo escrito no sale de ella.
+
+const palabrasDe = (s) => normal(s).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+// Palabras que no se exigen: artículos, preposiciones y «nº»
+const VACIAS = new Set(["de", "del", "la", "las", "el", "los", "y", "i", "e", "d", "l", "en", "na", "n", "no", "num", "numero",
+  "lo", "les", "dels", "des", "s", "sa", "ses", "es", "o", "a", "os", "as", "da", "do", "das", "dos", "al"]);
+const NOTA_DIRECCION = "Sección del Censo 2021, según el Callejero del Censo Electoral del INE de enero de 2021. Una calle con otro nombre desde entonces puede no salir.";
+let municipiosBusqueda = null;
+let tiposVia = null;
+
+// Una vía del archivo de un municipio, con sus palabras para buscar
+function viasDe(datos) {
+  if (!datos._vias) {
+    datos._vias = datos.v.map(([tipo, nombre, entidad, impares, pares, sn]) => ({
+      tipo, nombre, entidad, impares, pares, sn,
+      tipoN: palabrasDe(tipo).join(" "), palabras: palabrasDe(nombre + " " + entidad), primera: palabrasDe(nombre)[0] || "",
+    }));
+  }
+  return datos._vias;
+}
+
+// Número con su letra («113A»), para comparar: 113 -> 11300, 113A -> 11301
+const clave = (x) => {
+  const m = /^(\d+)([A-Za-z]?)/.exec(String(x));
+  return m ? Number(m[1]) * 100 + (m[2] ? m[2].toUpperCase().charCodeAt(0) - 64 : 0) : NaN;
+};
+// Secciones de los tramos [desde, hasta, sección, …] en los que cae un número (o todas, sin número)
+function seccionesDe(tramos, numero) {
+  const s = [];
+  for (let i = 0; i < tramos.length; i += 3) {
+    if (numero == null || (clave(tramos[i]) <= numero && numero <= clave(tramos[i + 1]))) s.push(tramos[i + 2]);
+  }
+  return s;
+}
+const rango = (tramos, sec, cual) => {
+  const r = [];
+  for (let i = 0; i < tramos.length; i += 3) if (tramos[i + 2] === sec) {
+    const h = tramos[i + 1] === 9999 || tramos[i + 1] === 9998 ? "final" : tramos[i + 1];
+    r.push(tramos[i] + "–" + h);
+  }
+  return r.length ? cual + " " + r.join(", ") : "";
+};
+
+async function buscarDireccion(q) {
+  const todas = palabrasDe(q);
+  if (todas.length < 2) return [];
+  if (!municipiosBusqueda) {
+    // Los municipios del buscador, por su nombre del INE y por el natural («rinconada la» y «la rinconada»)
+    const provincias = new Map(indice.filter((x) => x.e.startsWith("#/provincia/")).map((x) => [x.e.split("/")[2], x]));
+    municipiosBusqueda = indice.filter((x) => x.e.startsWith("#/municipio/")).map((x) => {
+      const cod = x.e.split("/")[2];
+      const nombre = x.t.replace(/^[^:]*: /, "");
+      const prov = provincias.get(cod.slice(0, 2));
+      // Formas de un nombre: la del INE y la natural («coruna a», «a coruna»), y cada parte de «Alicante/Alacant»
+      const formas = (y) => [...new Set([y.nombre, y.natural].flatMap((n) => n.split("/")).map((p) => palabrasDe(p).join(" ")))];
+      return { cod, nombre, formas: formas(x),
+        provincia: prov ? formas(prov).sort((a, b) => b.length - a.length) : [] };
+    });
+  }
+  // Municipios cuyo nombre está entero en lo escrito; primero los de nombre más largo
+  const texto = " " + todas.join(" ") + " ";
+  const candidatos = [];
+  municipiosBusqueda.forEach((m) => m.formas.forEach((f) => {
+    if (f && texto.includes(" " + f + " ")) candidatos.push({ m, f });
+  }));
+  if (!candidatos.length) return [];
+  candidatos.sort((a, b) => b.f.split(" ").length - a.f.split(" ").length || b.f.length - a.f.length);
+  if (!tiposVia) tiposVia = await cargar("calles/tipos.json");
+  const vistos = new Set();
+  const salida = [];
+  for (const { m, f } of candidatos) {
+    if (vistos.has(m.cod) || vistos.size >= 3) continue;
+    vistos.add(m.cod);
+    // Lo que queda: sin el municipio ni, al final, el nombre de su provincia («Feria 10, Dos Hermanas, Sevilla»; no
+    // en medio: «Calle Sevilla 3, Dos Hermanas»)
+    let resto = texto.replace(" " + f + " ", " ").trim().split(" ").filter(Boolean);
+    const fin = m.provincia.find((p) => p && (" " + resto.join(" ")).endsWith(" " + p) && resto.length > p.split(" ").length);
+    if (fin) resto = resto.slice(0, -fin.split(" ").length);
+    if (!resto.length) continue;
+    let datos;
+    try { datos = await cargar("calles/" + m.cod + ".json"); } catch (e) { continue; }
+    salida.push(...direccionesEn(datos, resto, textoLugar(m.nombre)));
+  }
+  if (!salida.length) return [];
+  return salida.slice(0, 16).concat([{ t: NOTA_DIRECCION, info: true, nota: true }]);
+}
+
+// Las sugerencias de un municipio: vías que encajan con lo escrito y, con número, su sección
+function direccionesEn(datos, resto, municipio) {
+  // Número de portal: el primero que no va seguido de «de» («28 de Febrero» es un nombre); lo de después (piso,
+  // puerta) no cuenta. «s/n»: sin número
+  let numero = null, letra = "", sinNumero = false, nombre = resto;
+  const sn = resto.findIndex((p, i) => p === "s" && resto[i + 1] === "n" && i === resto.length - 2);
+  if (sn >= 0 || / sin numero$/.test(" " + resto.join(" "))) { sinNumero = true; nombre = resto.slice(0, sn >= 0 ? sn : -2); }
+  else {
+    const i = resto.findIndex((p, k) => k > 0 && /^\d+[a-z]?$/.test(p) && !["de", "del"].includes(resto[k + 1]));
+    if (i > 0) {
+      const m = /^(\d+)([a-z]?)$/.exec(resto[i]);
+      numero = Number(m[1]); letra = m[2];
+      if (!letra && resto.length === i + 2 && /^[a-z]$/.test(resto[i + 1]) && !VACIAS.has(resto[i + 1])) letra = resto[i + 1];
+      nombre = resto.slice(0, i);
+    }
+  }
+  const tipoEscrito = nombre.filter((p) => tiposVia[p]).flatMap((p) => tiposVia[p]);
+  const exigidas = nombre.filter((p) => !tiposVia[p] && !VACIAS.has(p));
+  if (!exigidas.length) return [];
+  const encajan = [];
+  for (const v of viasDe(datos)) {
+    let exactas = 0, ok = true;
+    for (const p of exigidas) {
+      if (v.palabras.includes(p)) exactas++;
+      else if (!v.palabras.some((w) => w.startsWith(p))) { ok = false; break; }
+    }
+    if (ok) encajan.push({ v, exactas, tipo: tipoEscrito.includes(v.tipoN) ? 1 : 0, empieza: v.primera.startsWith(exigidas[0]) ? 1 : 0 });
+  }
+  // Orden: las del tipo escrito; las que empiezan por la primera palabra; las de más palabras enteras; las de nombre
+  // más corto; por orden alfabético
+  encajan.sort((a, b) => b.tipo - a.tipo || b.empieza - a.empieza || b.exactas - a.exactas ||
+    a.v.nombre.length - b.v.nombre.length || a.v.nombre.localeCompare(b.v.nombre, "es"));
+  const r = [];
+  const lugar = (v) => (v.entidad ? " (" + v.entidad + ")" : "") + ", " + municipio;
+  const titulo = (v) => [v.tipo, v.nombre].filter(Boolean).join(" ");
+  const opcion = (v, num, sec) => ({ t: titulo(v) + (num ? " " + num : "") + lugar(v) + ": sección " + datos.s[sec],
+    e: "#/seccion/" + datos.s[sec], direccion: true });
+  const unicas = (a) => [...new Set(a)];
+  for (const { v } of encajan.slice(0, 8)) {
+    if (numero != null) {
+      const k = numero * 100 + (letra ? letra.toUpperCase().charCodeAt(0) - 64 : 0);
+      const secs = unicas(seccionesDe(numero % 2 ? v.impares : v.pares, k));
+      const num = numero + (letra ? letra.toUpperCase() : "");
+      if (secs.length) secs.forEach((s) => r.push(opcion(v, num, s)));
+      else r.push({ t: titulo(v) + " " + num + lugar(v) + ": el Callejero no tiene ese número", info: true });
+    } else if (sinNumero) {
+      const secs = unicas(v.sn);
+      if (secs.length) secs.forEach((s) => r.push(opcion(v, "s/n", s)));
+      else r.push({ t: titulo(v) + " s/n" + lugar(v) + ": el Callejero no tiene portales sin número en esta calle", info: true });
+    } else {
+      const secs = unicas([...seccionesDe(v.impares), ...seccionesDe(v.pares), ...v.sn]);
+      if (secs.length === 1) r.push(opcion(v, "", secs[0]));
+      else r.push({ t: titulo(v) + lugar(v) + ": está en " + secs.length + " secciones; escribe el número del portal", info: true, v, secs });
+    }
+  }
+  // La primera calle, sin número y en varias secciones, si es la única o si su nombre es justo lo escrito: sus
+  // secciones, con los números de cada una, debajo de ella
+  const exacto = (v) => palabrasDe(v.nombre).filter((w) => !VACIAS.has(w)).join(" ") === exigidas.join(" ");
+  if (r[0] && r[0].secs && (encajan.length === 1 || exacto(r[0].v))) {
+    const { v, secs } = r[0];
+    const filas = secs.slice(0, 12).map((s) => {
+      const nums = [rango(v.impares, s, "impares"), rango(v.pares, s, "pares"), v.sn.includes(s) ? "sin número" : ""].filter(Boolean).join("; ");
+      return { t: titulo(v) + " (" + nums + "): sección " + datos.s[s], e: "#/seccion/" + datos.s[s], direccion: true };
+    });
+    r.splice(1, 0, ...filas);
+  }
+  return r;
 }
 
 function iniciarBuscador() {
@@ -2106,22 +2465,33 @@ function iniciarBuscador() {
     actuales = await buscar(q);
     if (entrada.value !== q) return;
     if (!q.trim()) { cerrar(); return; }
+    // Las filas sin enlace (avisos de la búsqueda por dirección y su nota) no se pueden elegir
     lista.innerHTML = actuales.length
-      ? actuales.map((x, i) => '<li role="option" id="op' + i + '" data-e="' + x.e + '">' + esc(x.t) + "</li>").join("")
-      : '<li class="vacio" role="option" aria-disabled="true" aria-selected="false">Sin resultados. Busca por el nombre de una comunidad, una provincia o un municipio, o por el código de un distrito o una sección.</li>';
+      ? actuales.map((x, i) => x.e
+        ? '<li role="option" id="op' + i + '" data-e="' + x.e + '"' + (x.direccion ? ' class="direccion"' : "") + ">" + esc(x.t) + "</li>"
+        : '<li role="option" id="op' + i + '" aria-disabled="true" aria-selected="false" class="' + (x.nota ? "vacio nota" : "vacio") + '">' + esc(x.t) + "</li>").join("")
+      : '<li class="vacio" role="option" aria-disabled="true" aria-selected="false">Sin resultados. Busca por el nombre de una comunidad, una provincia o un municipio, por el código de un distrito o una sección, o por una dirección con su municipio («Feria 10, Sevilla»).</li>';
     lista.hidden = false;
     entrada.setAttribute("aria-expanded", "true");
-    elegido = actuales.length ? 0 : -1;
+    elegido = actuales.findIndex((x) => x.e);
     marcar();
-    aviso.textContent = actuales.length
-      ? actuales.length + (actuales.length === 1 ? " lugar encontrado" : " lugares encontrados") + "; flechas para elegir, Intro para abrir"
-      : "Sin resultados";
+    const n = actuales.filter((x) => x.e).length, nDir = actuales.filter((x) => x.direccion).length;
+    const avisos = actuales.filter((x) => x.info && !x.nota).length;
+    aviso.textContent = n
+      ? n + (nDir ? (n === 1 ? " resultado" : " resultados") + (nDir === n ? " por dirección" : ", " + nDir + " por dirección")
+        : (n === 1 ? " lugar encontrado" : " lugares encontrados")) + "; flechas para elegir, Intro para abrir"
+      : avisos ? actuales.find((x) => x.info && !x.nota).t : "Sin resultados";
   });
+  // Flechas: solo por las filas que se pueden elegir
+  const mover = (paso) => {
+    for (let i = elegido + paso; i >= 0 && i < actuales.length; i += paso) if (actuales[i].e) { elegido = i; break; }
+    marcar();
+  };
   entrada.addEventListener("keydown", (ev) => {
     if (lista.hidden) return;
-    if (ev.key === "ArrowDown") { elegido = Math.min(elegido + 1, actuales.length - 1); marcar(); ev.preventDefault(); }
-    else if (ev.key === "ArrowUp") { elegido = Math.max(elegido - 1, 0); marcar(); ev.preventDefault(); }
-    else if (ev.key === "Enter" && elegido >= 0) { ir(actuales[elegido].e); ev.preventDefault(); }
+    if (ev.key === "ArrowDown") { mover(1); ev.preventDefault(); }
+    else if (ev.key === "ArrowUp") { mover(-1); ev.preventDefault(); }
+    else if (ev.key === "Enter" && elegido >= 0 && actuales[elegido].e) { ir(actuales[elegido].e); ev.preventDefault(); }
     else if (ev.key === "Escape") cerrar();
   });
   lista.addEventListener("mousedown", (ev) => {
@@ -2163,7 +2533,7 @@ function seguirRuta() {
   if (ventana) {
     estado.deVentana = true;
     if (estado.ficha) estado.pasosVentana = (estado.pasosVentana || 0) + 1;
-    return (estado.ficha ? Promise.resolve() : verFicha("nacional", "00")).then(ventana);
+    return (estado.ficha ? Promise.resolve() : verFicha("nacional", "00")).then(() => ventana(partes[1]));
   }
   estado.pasosVentana = 0;
   if ($("ventana").open) $("ventana").close();
@@ -2214,6 +2584,7 @@ async function iniciar() {
   iniciarBuscador();
   iniciarVentana();
   iniciarCompartir();
+  iniciarPie();
   $("ir-ficha").addEventListener("click", (ev) => {
     ev.preventDefault();
     $("cabeza").scrollIntoView({ behavior: movimiento() });

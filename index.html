@@ -84,10 +84,10 @@
   <a class="saltar" href="#contenido">Saltar a los datos del lugar</a>
   <a class="marca" href="#/">Vivienda en España</a>
   <div class="buscador" role="search">
-    <label for="buscar" class="oculto">Buscar un lugar</label>
-    <input id="buscar" type="search" placeholder="Busca un municipio, una provincia o un código" autocomplete="off"
+    <label for="buscar" class="oculto">Buscar un lugar o una dirección</label>
+    <input id="buscar" type="search" placeholder="Busca un municipio, un código o una dirección" autocomplete="off"
            role="combobox" aria-expanded="false" aria-controls="resultados" aria-autocomplete="list">
-    <ul id="resultados" role="listbox" aria-label="Lugares encontrados" hidden></ul>
+    <ul id="resultados" role="listbox" aria-label="Lugares y direcciones encontrados" hidden></ul>
     <p id="buscar-estado" class="oculto" role="status"></p>
   </div>
   <nav class="enlaces-cabecera" aria-label="Páginas">
@@ -120,6 +120,19 @@
 
   <section id="ficha" class="zona-ficha" aria-live="polite"></section>
 </main>
+
+<!-- Pie de página, en todas las vistas (sesión 6b del rediseño). El formulario y la fecha de los datos salen de
+     proyecto.json: los pone app.js, que copia además el pie en la portada, y paginas_lugares.R, en cada copia -->
+<footer class="pie" aria-label="Pie de página">
+  <ul class="pie-enlaces">
+    <li><a href="#/fuentes">Fuentes</a></li>
+    <li><a href="#/proyecto">Sobre el proyecto</a></li>
+    <li><a href="#/fuentes/licencia">Licencia y condiciones de uso</a></li>
+    <li><a href="#/proyecto/citar">Cómo citar</a></li>
+    <li class="pie-comentario" hidden><a href="" target="_blank" rel="noopener">Enviar un comentario</a> <span class="pie-nota">(formulario de Google, en otra pestaña)</span></li>
+  </ul>
+  <p class="pie-estado">Versión beta.<span class="pie-fecha" hidden> Datos actualizados el <time datetime=""></time>. <a href="#/fuentes">La fecha de cada fuente, en Fuentes</a>.</span></p>
+</footer>
 
 <a id="ir-ficha" class="ir-ficha" href="#ficha" hidden>Ver la ficha</a>
 <button type="button" id="ir-mapa" class="ir-ficha ir-mapa" hidden><span aria-hidden="true">↑ </span>Ver el mapa</button>

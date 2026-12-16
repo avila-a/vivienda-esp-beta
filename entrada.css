@@ -5,7 +5,11 @@
 
 html.con-portada { overflow: hidden; }
 /* Oculto pero con su tamaño, para que Leaflet mida bien el mapa al cargarse debajo */
-.con-portada .saltar, .con-portada .cabecera, .con-portada .pestanas, .con-portada .cuerpo, .con-portada .ir-ficha { visibility: hidden; }
+.con-portada .saltar, .con-portada .cabecera, .con-portada .pestanas, .con-portada .cuerpo, .con-portada .ir-ficha,
+.con-portada body > .pie { visibility: hidden; }
+/* El pie de página, copiado por app.js al final de la portada: abajo del todo en el móvil, debajo de las dos columnas en
+   pantallas anchas */
+.portada .pie { margin-top: auto; padding: var(--e4) 0 0; }
 
 .portada {
   position: fixed; inset: 0; z-index: 2000; overflow-y: auto; background: var(--fondo);
@@ -35,14 +39,14 @@ html.con-portada { overflow: hidden; }
 .portada .temas-intro > p { font-size: var(--t1); color: var(--tinta-suave); margin: 0 0 var(--e2); padding-bottom: var(--e2); border-bottom: 1px solid var(--regla); }
 .portada .filas-temas a { font-size: var(--t3); }
 .portada .filas-temas .tema-cifra { font-size: var(--t4); }
-.portada .fuentes-intro { margin: var(--e5) 0 0; font-size: var(--t1); line-height: 1.45; max-width: 52ch; color: var(--tinta-suave); }
+.portada .fuentes-intro { margin: var(--e5) 0 var(--e6); font-size: var(--t1); line-height: 1.45; max-width: 52ch; color: var(--tinta-suave); }
 /* «Empezar» va antes de la lista también en el HTML: en el móvil se ve en la primera pantalla, y el orden del tabulador
    es el que se ve */
 
 @media (min-width: 900px) {
   .portada-cuerpo {
     display: grid; grid-template-columns: 7fr 5fr; column-gap: var(--e7); align-content: center; align-items: start;
-    grid-template-areas: "marca temas" "titulo temas" "sub temas" "texto temas" "boton temas" "fuentes temas";
+    grid-template-areas: "marca temas" "titulo temas" "sub temas" "texto temas" "boton temas" "fuentes temas" "pie pie";
     padding: var(--e7) var(--e5);
   }
   .portada .marca-intro { grid-area: marca; }
@@ -52,4 +56,6 @@ html.con-portada { overflow: hidden; }
   .portada .boton-entrar { grid-area: boton; justify-self: start; }
   .portada .fuentes-intro { grid-area: fuentes; margin-top: var(--e6); }
   .portada .temas-intro { grid-area: temas; align-self: center; margin: 0; }
+  .portada .fuentes-intro { margin-bottom: 0; }
+  .portada .pie { grid-area: pie; margin-top: var(--e7); }
 }

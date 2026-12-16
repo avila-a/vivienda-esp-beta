@@ -107,7 +107,15 @@ html:not(.con-js) .saltar, .app-fallo .saltar { display: none; }
 .buscador li { padding: var(--e2) var(--e3); cursor: pointer; }
 .buscador li[aria-selected="true"], .buscador li:hover { background: var(--foco-suave); }
 .buscador li.vacio { color: var(--tinta-suave); cursor: default; background: none; }
+/* Búsqueda por dirección (prompt 58): la nota de la fuente, en letra pequeña bajo las sugerencias */
+.buscador li.nota { font-size: var(--t1); border-top: 1px solid var(--borde); }
 .enlace-fuentes { white-space: nowrap; }
+/* Pie de página, en todas las vistas (sesión 6b): a todo el ancho, debajo de las dos columnas, con una regla fina encima */
+.pie { border-top: 1px solid var(--borde); padding: var(--e4) var(--e4) var(--e5); font-size: var(--t1); color: var(--tinta-suave); }
+.pie-enlaces { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--e5); }
+.pie-enlaces a { display: inline-block; padding: var(--e2) 0; color: var(--tinta); }
+.pie-estado { margin: var(--e2) 0 0; line-height: 1.5; }
+.pie-estado a { color: var(--tinta-suave); }
 .aviso-prueba { margin: 0; padding: var(--e2) var(--e4); font-size: var(--t1); background: var(--fondo-suave); color: var(--tinta-suave); }
 /* Versión sencilla de cada lugar (paginas_lugares.R): el aviso, solo sin JavaScript o si la aplicación no arranca */
 .aviso-sencilla { margin: 0; padding: var(--e2) var(--e4); font-size: var(--t2); background: var(--fondo-suave); }
@@ -247,6 +255,7 @@ button.tarjeta:hover { border-color: var(--tinta); }
 .grafico svg text, .graficos-lugar svg text { font-variant-numeric: tabular-nums; }
 .grafico .notas { font-size: var(--t1); color: var(--tinta-suave); margin: var(--e1) 0 0; padding-left: var(--e4); }
 .grafico .notas .boton-enlace { font-size: inherit; }
+.grafico .frase-grafico { font-size: var(--t2); margin: 0 0 var(--e2); }
 .grafico .leyenda-meses { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e3); font-size: var(--t1); margin: var(--e1) 0; }
 .leyenda-meses span { display: inline-flex; align-items: center; gap: var(--e1); }
 .leyenda-meses svg { width: 14px; height: 14px; }
@@ -502,6 +511,7 @@ html, body { overflow-x: clip; }
      (pedido por el usuario, 25 de octubre de 2026) */
   .zona-mapa.con-graficos { position: static; height: auto; overflow: visible; }
   .ir-ficha { display: none; }
+  .pie { padding: var(--e4) var(--e6) var(--e5); }
   .proyecto-pagina { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 0 40px; align-items: start; }
   .proyecto-texto { grid-column: 1; grid-row: 1; }
   .proyecto-comentar { grid-column: 2; grid-row: 1; }
@@ -517,6 +527,9 @@ html, body { overflow-x: clip; }
   .variables { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: var(--e4); }
   .variables::-webkit-scrollbar { display: none; }
   .variables button { white-space: nowrap; min-height: 40px; flex: none; }
+  /* Pie: enlaces de 44 px de alto, y sitio debajo para «Ver el mapa» y «Ver la ficha», que flotan abajo */
+  .pie-enlaces a { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }
+  body > .pie { padding-bottom: calc(var(--e4) + 44px + var(--e5)); }
 }
 @media (max-width: 520px) {
   .cabecera { flex-wrap: wrap; gap: var(--e2); }
