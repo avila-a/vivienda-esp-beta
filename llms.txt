@@ -1,0 +1,41 @@
+# Vivienda en España (Housing in Spain)
+
+> Housing data for every place in Spain, from the autonomous community down to the census section: rent, house prices, empty homes, tourist homes, second homes and little-used homes, and construction. A personal project by Antonio Avila-Uribe, with no advertising and not for profit (beta version). Own elaboration from public data of the INE (Spain's statistics office), the Ministry of Housing and Urban Agenda, the Cadastre, the General Council of Notaries, Eurostat and other sources. No figure is a new official statistic: each one comes from its source, with its date and its limits.
+
+This guide is for AI assistants and other programs that read the site. All the text of the site is in Spanish; the Spanish labels below are the ones you will find on the page.
+
+## How to cite a figure
+
+- Always give the figure **with its warning**, if it has one. On the page, figures with limits carry «⚠ con avisos» («with warnings») and the warning text below; in the CSV files, in the `aviso_*` columns of the same row. A figure without its warning can mislead.
+- Give the date of the figure, not the date of the page. Dates differ by theme: rent and sale prices, 2015 and 2024; empty homes, electricity use in 2020; rented and main homes, Census at 1 January 2021; tourist homes, the date of each measurement (for example, May 2026).
+- Cite the original source and this site: «Antonio Avila-Uribe, Vivienda en España, https://vivienda.antonioavilauribe.com/, based on data from [source]».
+
+## What not to confuse
+
+- **Rent**: the median rent of flats under contracts **in force** declared to the Tax Agency (Ministry of Housing, rent price reference system), not the price of new contracts nor of listings. It rises more slowly than listings. There is no median for Spain as a whole: the site gives the range across provinces.
+- **Sale price**: the mean of what was sold before a notary (INE, Urban Indicators), not a price index: if what is sold changes, the mean changes.
+- **Empty homes**: the INE did not visit them. They are homes with no electricity contract or almost no use during 2020, the COVID year. The figure may be above or below the real one, and there is no more recent one.
+- **Tourist homes**: those the INE finds listed on three large platforms on one measurement day, whole homes or by rooms. Only compare measurements from the same month.
+- **«Por cada 100 alquiladas» («per 100 rented»)**: divides by the main homes rented in the 2021 Census. It does not mean those homes could be rented out.
+- **Total homes of a municipality**: the sum of its census sections. Where a section is missing, the figures are minimums and the warning says so.
+- Figures on rental listings (count by elDiario.es) and on Airbnb (Inside Airbnb) are not official and are not in the downloads.
+
+## Pages
+
+- [Home](https://vivienda.antonioavilauribe.com/)
+- [Spain](https://vivienda.antonioavilauribe.com/espana/): figures for Spain and its communities and provinces.
+- Each place has its own page: `/comunidad/<name>-<code>/`, `/provincia/<name>-<code>/` and `/municipio/<name>-<5-digit INE code>/`. Example: [Sevilla](https://vivienda.antonioavilauribe.com/municipio/sevilla-41091/). The full list is in the [sitemap](https://vivienda.antonioavilauribe.com/sitemap.xml).
+- Municipalities of about 1,000 inhabitants or more (3,139) have their own address. Other municipalities, districts and census sections open from the map and the search box of the site (`#/municipio/<code>`, `#/distrito/<7-digit code>`, `#/seccion/<10-digit code>`).
+- Sources, dates and licence: in the «Fuentes» («Sources») window of the site (`#/fuentes`).
+
+## Data downloads (CSV, UTF-8)
+
+The same figures as the page, unrounded. Codes are the INE's: keep them as text, because leading zeros matter. Do not add up areas of different levels.
+
+- Whole tables, one row per area: [Spain](https://vivienda.antonioavilauribe.com/datos/descargas/tabla_nacional_espana.csv), [autonomous communities](https://vivienda.antonioavilauribe.com/datos/descargas/tabla_ccaa_espana.csv) and [provinces](https://vivienda.antonioavilauribe.com/datos/descargas/tabla_provincia_espana.csv).
+- Municipalities, districts and census sections: the «Datos de este lugar (CSV)» («Data for this place») button on each place's page downloads its figures, with their warnings. No whole table is published for these levels.
+- What each column means (definition, source, date, calculation and limits), in Spanish: `datos/descargas/descripcion_datos_<level>.txt`, with `<level>` = nacional, ccaa, provincia, municipio, distrito or seccion. For example, [the one for provinces](https://vivienda.antonioavilauribe.com/datos/descargas/descripcion_datos_provincia.txt).
+
+## Licence
+
+Data and texts: CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/). They may be used with credit and a link, not for commercial purposes and without derivative works. Third-party data remain under their own terms.

@@ -48,6 +48,7 @@
 <link rel="stylesheet" href="lib/leaflet.css">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="entrada.css">
+<link rel="stylesheet" href="rediseno.css">
 <script src="lib/leaflet.js" defer></script>
 <!-- Contador de visitas sin cookies (GoatCounter, 28 de octubre de 2026): cuenta app.js con contarVisita(), no al cargar -->
 <script data-goatcounter="https://avila-a.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}'
@@ -55,6 +56,7 @@
 <script src="csv.js" defer></script>
 <script src="app.js" defer></script>
 <script src="graficos.js" defer></script>
+<script src="rediseno.js" defer></script>
 </head>
 <body>
 <section id="portada" class="portada" aria-label="Presentación">
@@ -63,7 +65,22 @@
     <h1>La vivienda de España, en datos</h1>
     <p class="subtitulo">De tu región a tu barrio</p>
     <p class="entrada">Mira cómo ha cambiado el alquiler, cuántas viviendas están vacías o se anuncian para turistas, y cuánto se construye.</p>
+    <!-- Buscador de la portada (iniciarBuscador en app.js, con sus propios id; lo pone en marcha rediseno.js) -->
+    <div class="portada-buscar" aria-labelledby="pb-titulo">
+      <h2 id="pb-titulo">¿Qué ha pasado con la vivienda en tu municipio?</h2>
+      <p class="pb-entrada">Busca un municipio, una provincia, un distrito o una calle con su municipio.</p>
+      <div class="buscador buscador-portada" role="search">
+        <label for="buscar-portada" class="oculto">Buscar un lugar o una dirección</label>
+        <input id="buscar-portada" type="search" placeholder="Municipio, provincia o calle" autocomplete="off"
+               role="combobox" aria-expanded="false" aria-controls="resultados-portada" aria-autocomplete="list">
+        <ul id="resultados-portada" role="listbox" aria-label="Lugares y direcciones encontrados" hidden></ul>
+        <p id="buscar-estado-portada" class="oculto" role="status"></p>
+      </div>
+      <p class="pb-atajos" id="pb-atajos"></p>
+    </div>
     <a class="boton-entrar" href="espana/" data-ruta="#/nacional/00?tema=resumen">Empezar</a>
+    <!-- Mapa de puntos (datos/mapa_puntos.svg, de portada_datos.R); lo pone rediseno.js -->
+    <figure class="portada-mapa" id="portada-mapa" hidden></figure>
     <div class="temas-intro">
       <p>Explora los temas:</p>
       <!-- Colores de COLOR_TEMA en app.js. Cada tema, enlace a su pestaña en España; app.js añade la cifra (pintarPortada) -->
@@ -78,6 +95,9 @@
     </div>
     <p class="fuentes-intro">Con datos del INE, Eurostat, el Ministerio de Vivienda, el Catastro, el Notariado y otras fuentes. Proyecto personal de Antonio Avila-Uribe, sin publicidad ni ánimo de lucro.</p>
   </div>
+  <!-- Las tarjetas de los temas y «Seis hechos»: las pinta rediseno.js con la ficha de España -->
+  <section class="portada-tarjetas" id="portada-tarjetas" aria-labelledby="pt-titulo" hidden></section>
+  <section class="portada-hechos" id="portada-hechos" aria-labelledby="ph-titulo" hidden></section>
 </section>
 <script src="entrada.js"></script>
 <header class="cabecera">
@@ -129,7 +149,7 @@
     <li><a href="#/proyecto">Sobre el proyecto</a></li>
     <li><a href="#/fuentes/licencia">Licencia y condiciones de uso</a></li>
     <li><a href="#/proyecto/citar">Cómo citar</a></li>
-    <li class="pie-comentario" hidden><a href="" target="_blank" rel="noopener">Enviar un comentario</a> <span class="pie-nota">(formulario de Google, en otra pestaña)</span></li>
+    <li class="pie-comentario" hidden><a href="" target="_blank" rel="noopener">Enviar un comentario</a> <span class="pie-nota">(formulario de Google)</span></li>
   </ul>
   <p class="pie-estado">Versión beta.<span class="pie-fecha" hidden> Datos actualizados el <time datetime=""></time>. <a href="#/fuentes">La fecha de cada fuente, en Fuentes</a>.</span></p>
 </footer>

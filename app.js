@@ -131,7 +131,9 @@ const textoSobre = (color) => {
 // Botones con el color de su tema (decisión del usuario, 19 de octubre de 2026): la pestaña, el de su primera cifra
 const estiloColor = (columna) => { const c = colorTema(columna); return ' style="--color:' + c + ";--texto:" + textoSobre(c) + '"'; };
 // Ancho de los gráficos: el de la columna de la ficha, para que el texto se vea a su tamaño
-const anchoGrafico = () => Math.round(Math.max(300, Math.min(720, (document.getElementById("ficha").clientWidth || 640) - 32)));
+// «Seis hechos» de la portada (rediseno.js) dibuja sus gráficos al ancho de su columna, no al de la ficha
+let ANCHO_FORZADO = null;
+const anchoGrafico = () => ANCHO_FORZADO || Math.round(Math.max(300, Math.min(720, (document.getElementById("ficha").clientWidth || 640) - 32)));
 const numero = (x, d) => x.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // Cada archivo se pide una sola vez
@@ -326,7 +328,12 @@ function htmlInfoVacias(abierta) {   // abierta o cerrada, se conserva al volver
 // «Más información sobre las viviendas turísticas»: en la pestaña Turísticas, con el mismo formato (21 de octubre de 2026)
 function htmlInfoTuristicas(abierta) {
   return '<details class="info-vacias" id="info-turisticas"' + (abierta ? " open" : "") + "><summary>" + ICONO_INFO + "Más información sobre las viviendas turísticas</summary>" +
-    estado.temas.info_turisticas + "</details>";
+    estado.temas.info_turisticas +
+    // Enlace a El Contador Turístico, otra web con un enfoque parecido, en letra pequeña al final del apartado (17 de diciembre
+    // de 2026, pedido por el usuario). Solo rel="noopener", para que esa web vea que la visita viene de aquí; no se carga
+    // nada de ella. Cada clic cuenta como evento «salida/contadorturistico» (conectarFicha)
+    '<p class="fuente">Otra web sobre las viviendas turísticas, con un enfoque parecido: <a href="https://contadorturistico.org/" target="_blank" rel="noopener" data-salida="contadorturistico" aria-label="El Contador Turístico (se abre en otra pestaña)">El Contador Turístico</a> (contadorturistico.org).</p>' +
+    "</details>";
 }
 const htmlEnlaceVacias =() => '<p class="enlace-vacias"><button type="button" class="boton-enlace" data-ir-vacias>' + ICONO_INFO + 'Más información sobre las viviendas vacías</button></p>';
 // Desde otra pestaña: abre la pestaña Vacías del mismo lugar, con el apartado abierto
@@ -1890,8 +1897,11 @@ async function pintarExplora(zona, f, v) {
   if (!caja || !v) return;
   const [dentro, cerca] = await Promise.all([htmlDentro(f, v).catch(() => ""), htmlCercanos(f, v).catch(() => "")]);
   if (!caja.isConnected || estado.ficha !== f || variableActual() !== v) return;
-  caja.innerHTML = dentro + cerca;
-  caja.querySelectorAll("a[data-marcar]").forEach((a) => {
+  // Los municipios más cercanos van más abajo, justo antes de las cifras del tema (usuario, 24 de diciembre de 2026)
+  const abajo = zona.querySelector("[data-cercanos]");
+  caja.innerHTML = dentro + (abajo ? "" : cerca);
+  if (abajo) abajo.innerHTML = cerca;
+  zona.querySelectorAll("[data-explora] a[data-marcar], [data-cercanos] a[data-marcar]").forEach((a) => {
     a.addEventListener("mouseenter", () => marcarEnMapa(a.dataset.marcar, true));
     a.addEventListener("mouseleave", () => marcarEnMapa(a.dataset.marcar, false));
   });
@@ -1912,6 +1922,8 @@ function pintarPortada() {
   });
   const titulo = portada.querySelector(".temas-intro > p");
   if (titulo) titulo.textContent = "Explora los temas. Una cifra de cada uno, en España:";
+  // Lo nuevo de la portada (rediseno.js): mapa de puntos, tarjetas de los temas y «Seis hechos»
+  if (window.despuesDePortada) window.despuesDePortada();
 }
 
 function pintarCabeza() {
@@ -1986,6 +1998,7 @@ function pintarFicha() {
     }
     // Las otras pestañas que hablan de vacías llevan a ese apartado
     if (["resumen", "poco_uso", "construccion"].indexOf(tema.id) >= 0 && hayVacias()) h += htmlEnlaceVacias();
+    h += '<section class="explora" aria-label="Municipios cercanos"><div data-cercanos aria-live="off"></div></section>';
   }
   // Los bloques, cada uno plegable y sin desplegable alrededor: primero los del tema y después los demás
   const delTema = f.bloques.filter((b) => tema.bloques.indexOf(b.id) >= 0);
@@ -2015,6 +2028,9 @@ function conectarFicha(zona, f, col) {
   if (info) info.addEventListener("toggle", () => { estado.infoVacias = info.open; });
   const infoTur = $("info-turisticas");
   if (infoTur) infoTur.addEventListener("toggle", () => { estado.infoTuristicas = infoTur.open; });
+  // Enlaces a otras webs: un evento por clic («salida/<nombre>»; 17 de diciembre de 2026)
+  zona.querySelectorAll("a[data-salida]").forEach((a) => a.addEventListener("click", () =>
+    contarVisita("salida/" + a.dataset.salida, a.textContent, true)));
   // Gráficos de rangos: al pasar por una bola se marca en el mapa y en los demás gráficos; al pulsarla, su ficha
   zona.querySelectorAll(".rango-svg circle.bola").forEach((b) => {
     const codigo = b.getAttribute("data-codigo");
@@ -2167,7 +2183,8 @@ const esRutaVentana = () => /^#\/(fuentes|proyecto)\b/.test(location.hash);
 // proyecto.json (la fecha la escribe preparar_datos.R). Hasta que se lean, o si faltan, esas dos líneas siguen ocultas
 function iniciarPie() {
   const pie = document.querySelector("body > .pie"), cuerpoPortada = document.querySelector(".portada-cuerpo");
-  if (pie && cuerpoPortada) cuerpoPortada.appendChild(pie.cloneNode(true));
+  // El pie va al final de la portada, debajo de las tarjetas y de «Seis hechos» (rediseño, 24 de diciembre de 2026)
+  if (pie && cuerpoPortada) $("portada").appendChild(pie.cloneNode(true));
   cargar("proyecto.json").then((d) => {
     const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha_datos || "") ? d.fecha_datos : null;
     document.querySelectorAll(".pie").forEach((p) => {
@@ -2443,10 +2460,12 @@ function direccionesEn(datos, resto, municipio) {
   return r;
 }
 
-function iniciarBuscador() {
+function iniciarBuscador(idEntrada, idLista, idAviso) {
   // Combobox de WAI-ARIA: el foco se queda en el cuadro y aria-activedescendant dice qué resultado está marcado; el número
   // de resultados se anuncia en #buscar-estado (rediseño, sesión 2, 7 de diciembre de 2026)
-  const entrada = $("buscar"), lista = $("resultados"), aviso = $("buscar-estado");
+  // Dos buscadores: el de la cabecera y el de la portada (rediseno.js), cada uno con sus id y los de sus opciones
+  const entrada = $(idEntrada || "buscar"), lista = $(idLista || "resultados"), aviso = $(idAviso || "buscar-estado");
+  const pre = idEntrada ? idEntrada + "-op" : "op";
   let elegido = -1, actuales = [];
   const cerrar = () => {
     lista.hidden = true; entrada.setAttribute("aria-expanded", "false"); entrada.removeAttribute("aria-activedescendant");
@@ -2455,7 +2474,7 @@ function iniciarBuscador() {
   const ir = (e) => { location.hash = e; entrada.value = ""; cerrar(); entrada.blur(); };
   const marcar = () => {
     lista.querySelectorAll('li[role="option"]').forEach((li, i) => li.setAttribute("aria-selected", String(i === elegido)));
-    const li = elegido >= 0 ? $("op" + elegido) : null;
+    const li = elegido >= 0 ? $(pre + elegido) : null;
     if (li) { entrada.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); }
     else entrada.removeAttribute("aria-activedescendant");
   };
@@ -2468,8 +2487,8 @@ function iniciarBuscador() {
     // Las filas sin enlace (avisos de la búsqueda por dirección y su nota) no se pueden elegir
     lista.innerHTML = actuales.length
       ? actuales.map((x, i) => x.e
-        ? '<li role="option" id="op' + i + '" data-e="' + x.e + '"' + (x.direccion ? ' class="direccion"' : "") + ">" + esc(x.t) + "</li>"
-        : '<li role="option" id="op' + i + '" aria-disabled="true" aria-selected="false" class="' + (x.nota ? "vacio nota" : "vacio") + '">' + esc(x.t) + "</li>").join("")
+        ? '<li role="option" id="' + pre + i + '" data-e="' + x.e + '"' + (x.direccion ? ' class="direccion"' : "") + ">" + esc(x.t) + "</li>"
+        : '<li role="option" id="' + pre + i + '" aria-disabled="true" aria-selected="false" class="' + (x.nota ? "vacio nota" : "vacio") + '">' + esc(x.t) + "</li>").join("")
       : '<li class="vacio" role="option" aria-disabled="true" aria-selected="false">Sin resultados. Busca por el nombre de una comunidad, una provincia o un municipio, por el código de un distrito o una sección, o por una dirección con su municipio («Feria 10, Sevilla»).</li>';
     lista.hidden = false;
     entrada.setAttribute("aria-expanded", "true");

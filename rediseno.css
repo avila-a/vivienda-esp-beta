@@ -1,0 +1,295 @@
+/* Rediseño a partir de cohorte.es (24 de diciembre de 2026; notes/page_redesign/cohorte_trabajos.md y propuestas/LEEME.md):
+   portada que se desplaza bajo la cabecera, buscador y mapa de puntos en la portada, tarjetas de los temas, «Seis hechos»,
+   aspecto más suave (letra de los ejes, tinta azul marino, paneles tintados), menú del móvil, lectura de los gráficos al
+   pasar o tocar, y en la ficha los otros temas en tarjetas y «De un vistazo» en cajas. Va después de estilo.css y de
+   entrada.css, a los que corrige. `:root` (y `:root:root`) da a cada regla el mismo peso que tenía en la vista previa,
+   donde dependía de una clase en <html>. */
+
+/* --- L1: the landing scrolls under the header ------------------------------------------------------------------ */
+html:root.con-portada { overflow: visible; }
+html:root.con-portada body { display: flex; flex-direction: column; min-height: 100vh; }
+html:root.con-portada .cabecera { visibility: visible; order: -1; }
+@media (min-width: 900px) {
+  /* Same edges as the content column (1120 px wide, 24 px inside), as on cohorte.es */
+  html:root.con-portada .cabecera { padding-left: max(var(--e5), calc((100% - 1120px) / 2 + var(--e5)));
+    padding-right: max(var(--e5), calc((100% - 1120px) / 2 + var(--e5))); }
+}
+html:root .portada { position: static; inset: auto; z-index: auto; overflow: visible; flex: 1; }
+/* The place below keeps its size (Leaflet measures the map) but takes no room and cannot be reached */
+html:root.con-portada .pestanas, html:root.con-portada .cuerpo, html:root.con-portada .ir-ficha {
+  position: absolute; top: 0; left: 0; right: 0; height: 100vh; overflow: hidden; visibility: hidden; pointer-events: none; }
+html:root.con-portada body > .pie { display: none; }
+html:root .portada .marca-intro { display: none; }
+html:root .cabecera .marca::after { content: "beta"; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--borde); border-radius: 99px;
+  font-size: 11px; font-weight: 500; color: var(--tinta-suave); }
+/* With the landing's own search, the header's is not repeated there */
+html:root:root.con-portada .cabecera .buscador { visibility: hidden; }
+@media (max-width: 520px) { html:root:root.con-portada .cabecera .buscador { display: none; } }
+
+/* --- New landing layout (any of L2–L5) ------------------------------------------------------------------------- */
+:root .portada .portada-cuerpo { min-height: 0; }
+:root .portada .portada-buscar { grid-area: buscar; margin: 0 0 var(--e4); max-width: 560px; }
+.portada-buscar h2 { font-size: var(--t4); font-weight: 600; letter-spacing: -0.01em; margin: 0 0 var(--e2); }
+.portada-buscar .pb-entrada { display: none; }
+.buscador-portada { max-width: none; }
+.buscador-portada input { font-size: var(--t3); min-height: 52px; padding: var(--e3) var(--e4) var(--e3) 44px; border-radius: 8px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c5a55' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px 50% / 20px; }
+.buscador-portada ul { z-index: 2100; }
+.pb-atajos { font-size: var(--t2); color: var(--tinta-suave); margin: var(--e3) 0 0; line-height: 2; }
+.pb-atajos a { margin-right: var(--e2); color: var(--tinta); }
+.pb-atajos .pb-o { margin-right: var(--e1); }
+.pb-atajos .boton-enlace { font: inherit; color: var(--tinta); }
+html:root .portada .boton-entrar { background: transparent; color: var(--tinta); border: 1px solid var(--tinta); }
+html:root .portada .boton-entrar:hover { background: var(--fondo-suave); }
+html:root .portada .boton-entrar::after { content: " →"; content: " →" / ""; font-weight: 400; }
+
+/* Dotted map */
+.portada-mapa { grid-area: derecha; margin: 0; align-self: start; justify-self: end; width: 100%; max-width: 520px; }
+.portada-mapa svg { width: 100%; height: auto; display: block; }
+/* The caption is centred under the map; the colour bar takes the map's width */
+.portada-mapa figcaption { text-align: center; }
+.portada-mapa svg g { transition: opacity .15s; cursor: pointer; }
+.portada-mapa svg.con-activa g { opacity: .22; }
+.portada-mapa svg.con-activa g.activa { opacity: 1; }
+
+.mp-dato { min-height: 1.6em; margin: var(--e2) 0 var(--e1); font-size: var(--t3); }
+.mp-dato .mp-ayuda { color: var(--tinta-suave); font-size: var(--t2); }
+.mp-titulo { margin: 0 0 var(--e1); font-size: var(--t1); font-weight: 600; }
+.mp-escala { margin: var(--e1) 0 var(--e2); }
+.mp-barra { display: flex; height: 10px; }
+.mp-barra span { flex: 1; }
+.mp-barra span + span { margin-left: 2px; }
+.mp-cortes { display: flex; justify-content: space-between; margin: 3px -6px 0; font-size: 12px; color: var(--tinta-suave); font-variant-numeric: tabular-nums; }
+.mp-cortes span { width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.mp-cortes span:first-child { justify-content: flex-start; margin-left: 6px; }
+.mp-cortes span:last-child { justify-content: flex-end; margin-right: 6px; }
+.mp-fuente { margin: var(--e1) 0 0; font-size: 12px; color: var(--tinta-suave); }
+
+/* Sections below the first screen */
+.portada-tarjetas, .portada-hechos { max-width: 1120px; margin: 0 auto; padding: var(--e6) var(--e4) var(--e5); }
+:root .portada > .pie { max-width: none; margin: var(--e6) 0 0; padding: var(--e5) max(var(--e4), calc((100% - 1120px) / 2 + var(--e5))) var(--e6); }
+.ps-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--e2) var(--e4);
+  border-bottom: 1px solid var(--borde); padding-bottom: var(--e3); margin-bottom: var(--e5); }
+.ps-cabeza h2 { font-size: var(--t6); font-weight: 600; letter-spacing: -0.015em; margin: 0; }
+.ps-fecha { margin: 0; font-size: var(--t1); color: var(--tinta-suave); }
+
+@media (min-width: 900px) {
+  :root .portada .portada-cuerpo {
+    grid-template-columns: 6fr 5fr; align-content: start;
+    grid-template-areas: "marca derecha" "titulo derecha" "sub derecha" "texto derecha" "buscar derecha" "boton derecha" "fuentes derecha" "temas temas";
+    padding: var(--e7) var(--e5) var(--e5);
+  }
+  html:root:root .portada .temas-intro { grid-area: temas; margin-top: var(--e6); }
+  :root .portada .portada-buscar { grid-area: buscar; }
+  .portada-tarjetas, .portada-hechos { padding-left: var(--e5); padding-right: var(--e5); }
+}
+html:root:root .portada .temas-intro { display: none; }
+@media (max-width: 899px) {
+  :root .portada .portada-mapa { margin: var(--e5) 0 0; }
+  :root .portada .portada-cuerpo { padding-bottom: var(--e4); }
+}
+
+/* --- L4: theme cards ------------------------------------------------------------------------------------------------ */
+.tarjetas-temas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--e4); }
+.tarjetas-temas > li { display: grid; grid-row: span 7; grid-template-rows: subgrid; min-width: 0; }
+.tarjeta-tema { grid-row: span 7; display: grid; grid-template-rows: subgrid; row-gap: 0; align-content: start; padding: var(--e4); border: 1px solid var(--borde); border-radius: 8px;
+  color: var(--tinta); text-decoration: none; background: #fff; transition: border-color .15s, box-shadow .15s; }
+.tarjeta-tema:hover { border-color: var(--tinta); box-shadow: 0 2px 10px rgba(0,0,0,.06); text-decoration: none; }
+.tt-tema { align-self: start; display: flex; align-items: center; gap: var(--e2); font-size: var(--t2); font-weight: 600; }
+.tt-tema::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--color); }
+.tt-cifra { font-size: var(--t7); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; margin-top: var(--e2); }
+.tt-cifra.larga { font-size: var(--t6); }
+.tt-que { font-size: var(--t1); color: var(--tinta-suave); line-height: 1.35; margin-top: 2px; }
+.tt-grafico { display: block; margin: var(--e3) 0 var(--e2); align-self: end; }
+.tt-grafico svg { width: 100%; height: auto; display: block; overflow: visible; }
+.mini-eje { font-size: 11px; fill: var(--tinta-suave); }
+.mini-nombre { font-size: 11px; fill: var(--tinta-suave); }
+.mini-valor { font-size: 12px; font-weight: 600; fill: var(--tinta); }
+.tt-contexto { font-size: var(--t1); line-height: 1.4; }
+.tt-fecha { font-size: 12px; color: var(--tinta-suave); margin-top: var(--e2); }
+.tt-fecha .marca-aviso { display: block; margin-top: 2px; }
+.tt-ir { align-self: end; padding-top: var(--e3); font-size: var(--t2); font-weight: 600; color: var(--tinta-suave); }
+.tarjeta-tema:hover .tt-ir { color: var(--tinta); }
+.tarjetas-temas .aviso-fila { font-size: var(--t1); color: var(--aviso); margin: var(--e1) 0 0; }
+@media (max-width: 899px) { .tarjetas-temas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Mobile: a row that slides, the next card peeking */
+@media (max-width: 600px) {
+  .tarjetas-temas { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: var(--e3); margin: 0 calc(-1 * var(--e4)); padding: 0 var(--e4) var(--e2);
+    scrollbar-width: thin; }
+  .tarjetas-temas > li { flex: 0 0 84%; scroll-snap-align: start; display: flex; }
+  .tarjeta-tema { display: flex; flex-direction: column; flex: 1; }
+  .tt-ir { margin-top: auto; }
+}
+
+/* --- L5: facts ---------------------------------------------------------------------------------------------------- */
+.ph-pestanas { display: flex; flex-wrap: wrap; gap: var(--e2); margin: 0 0 var(--e5); }
+.ph-pestanas button { font: inherit; font-size: var(--t2); padding: 6px 14px; border: 1px solid var(--borde); border-radius: 6px; background: #fff;
+  color: var(--tinta); cursor: pointer; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
+.ph-pestanas button::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--color); }
+.ph-pestanas button:hover { border-color: var(--tinta); }
+.ph-pestanas button[aria-selected="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; font-weight: 600; }
+.ph-panel { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--e6); align-items: start; }
+.ph-panel[hidden] { display: none; }
+.ph-texto h3 { font-family: var(--serif); font-size: var(--t6); line-height: 1.15; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 var(--e4); text-wrap: balance; }
+.ph-texto p { margin: 0 0 var(--e3); line-height: 1.55; max-width: 52ch; }
+.ph-borrador { display: inline-block; font-size: 12px !important; font-weight: 600; color: var(--aviso); background: var(--aviso-fondo);
+  border: 1px dashed var(--aviso-borde); border-radius: 4px; padding: 1px 8px; margin-bottom: var(--e3) !important; }
+.ph-cifras { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--e4); margin: var(--e4) 0 var(--e5); max-width: 52ch; }
+.ph-cifra { border-top: 1px solid var(--borde); padding: var(--e2) 0; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; }
+.ph-cifra:last-child { border-bottom: 1px solid var(--borde); }
+.ph-numero { font-size: var(--t3); white-space: nowrap; font-weight: 600; letter-spacing: -0.01em; line-height: 1.15; }
+.ph-et { font-size: var(--t2); color: var(--tinta-suave); line-height: 1.35; }
+.ph-boton { display: inline-block; padding: var(--e3) var(--e4); border-radius: 6px; background: var(--tinta); color: #fff; font-weight: 600; text-decoration: none; }
+.ph-boton:hover { background: #000; color: #fff; }
+html .ph-grafico .grafico { margin-top: 0; padding-top: 0; border-top: 0; }
+.ph-grafico { padding-top: 40px; }   /* level with the headline, under the draft badge */
+@media (max-width: 899px) {
+  .ph-panel { grid-template-columns: minmax(0, 1fr); gap: var(--e4); }
+  .ph-pestanas { flex-wrap: nowrap; overflow-x: auto; margin-right: calc(-1 * var(--e4)); padding-bottom: var(--e1); }
+  .ph-pestanas button { flex: none; }
+}
+@media (max-width: 899px) { .ph-grafico { padding-top: 0; } html .ph-grafico .grafico { border-top: 1px solid var(--regla); padding-top: var(--e4); } }
+@media (max-width: 899px) { :root .portada .portada-mapa { justify-self: stretch; max-width: 440px; } }
+
+/* --- S3: «Menú» on mobile ------------------------------------------------------------------------------------------- */
+.boton-menu, .menu-movil { display: none; }
+@media (max-width: 520px) {
+  html:root .enlaces-cabecera { display: none; }
+  html:root .boton-menu { display: inline-flex; align-items: center; justify-self: end; margin-left: auto; font: inherit; font-size: var(--t2); font-weight: 600;
+    padding: var(--e2) var(--e3); min-height: 40px; border: 1px solid var(--borde); border-radius: 6px; background: #fff; color: var(--tinta); cursor: pointer; }
+  html:root .boton-menu[aria-expanded="true"] { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+  html:root .cabecera { position: relative; }
+  html:root .menu-movil:not([hidden]) { display: block; position: absolute; top: 100%; left: 0; right: 0; z-index: 1200; background: #fff;
+    border-bottom: 1px solid var(--borde); box-shadow: 0 12px 24px rgba(0,0,0,.12); }
+  html:root .menu-movil ul { list-style: none; margin: 0; padding: 0; }
+  /* Main links: the earlier list, large rows with a rule between them */
+  html:root .menu-principal { padding: var(--e1) var(--e4) var(--e2) !important; }
+  html:root .menu-principal li { border-bottom: 1px solid var(--borde); }
+  html:root .menu-principal li:last-child { border-bottom: 0; }
+  html:root .menu-principal a { display: block; padding: var(--e3) 0; font-size: var(--t3); color: var(--tinta); text-decoration: none; }
+  /* Secondary links: small, in a list under a rule */
+  html:root .menu-secundario { border-top: 1px solid var(--borde); padding: var(--e2) var(--e4) var(--e3) !important; }
+  html:root .menu-secundario a, html:root .menu-secundario button { display: inline-block; padding: var(--e2) 0; font: inherit; font-size: var(--t2);
+    color: var(--tinta-suave); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; cursor: pointer; text-align: left; }
+  html:root .menu-movil .pie-nota { font-size: var(--t1); color: var(--tinta-suave); }
+}
+
+/* --- F2: chart readout ---------------------------------------------------------------------------------------------- */
+.lectura { position: absolute; z-index: 3000; pointer-events: none; background: #fff; border: 1px solid var(--borde); border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.14); padding: 6px 10px; max-width: 280px; font-size: var(--t1); line-height: 1.35; }
+.lectura[hidden] { display: none; }
+.lectura-que { display: block; color: var(--tinta-suave); }
+.lectura-cifra { display: block; font-size: var(--t3); font-weight: 600; color: var(--tinta); }
+svg .guia { stroke: #8a8880; stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+svg .leida { stroke: var(--tinta); stroke-width: 2.5; }
+html:root .grafico svg[role=img], html:root .graficos-lugar svg[role=img] { touch-action: pan-y; }
+
+@media (max-width: 420px) { .ph-cifras { grid-template-columns: minmax(0, 1fr); } .ph-cifra { grid-template-columns: minmax(0, 1fr); } }
+
+/* The credit line under «Empezar» is removed on the new landing (user, 24 December 2026) */
+:root .portada .fuentes-intro { display: none; }
+
+/* Text versions of each fact, to compare (preview only) */
+.ph-versiones { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: var(--e3); }
+.ph-versiones .ph-borrador { margin: 0 4px 0 0; }
+.ph-versiones button { font: inherit; font-size: var(--t1); padding: 4px 10px; border: 1px solid var(--borde-control); border-radius: 999px; background: #fff; color: var(--tinta); cursor: pointer; }
+.ph-versiones button[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+
+/* --- F3: two layouts from the landing on the place page (user, 24 December 2026) --------------------------------------
+   Only «… en los otros temas», as a grid of small cards, and «De un vistazo», as white boxes with a border. Type, sizes
+   and everything else as today: the card figures use the same style as today's «De un vistazo» figures. */
+html:root .filas-temas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e2); }
+html:root .filas-temas li { border: 0; }
+html:root .filas-temas a { display: grid; grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: var(--e2); row-gap: 2px;
+  height: 100%; padding: var(--e3); border: 1px solid var(--borde); border-radius: var(--r); background: #fff; }
+html:root .filas-temas a::before { width: 10px; height: 10px; border-radius: 2px; grid-row: 1; align-self: start; margin-top: 5px; }
+html:root .filas-temas .tema-nombre { grid-column: 2; grid-row: 1; font-size: var(--t1); font-weight: 600; }
+html:root .filas-temas .tema-cifra { grid-column: 1 / -1; grid-row: 2; text-align: left; font-size: var(--t5); font-weight: 600; letter-spacing: -0.01em; line-height: 1.1; }
+html:root .filas-temas .tema-que { grid-column: 1 / -1; grid-row: 3; }
+html:root .filas-temas a:hover { border-color: var(--tinta); background: #fff; }
+html:root .filas-temas .aviso-fila { padding-left: 0; grid-column: 1 / -1; }
+html:root .zona-ficha .casilla { border: 1px solid var(--borde); border-radius: var(--r); background: #fff; }
+
+
+/* S2 (cohorte_trabajos.md): a softer, more ordered look. CSS only: no figure, text or behaviour changes. Every rule
+   depends on html:root. Theme colours keep their meaning (data); the interface (buttons, links, selected states, focus)
+   uses one ink colour, so a coloured element always means a theme. Serif kept for h1 and the main figure. */
+@font-face {
+  font-family: "Plex Mono"; src: url("lib/fuentes/plex-mono-400.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Plex Mono"; src: url("lib/fuentes/plex-mono-500.woff2") format("woff2");
+  font-weight: 500; font-style: normal; font-display: swap;
+}
+
+html:root {
+  --tinta: #17202e;            /* dark navy ink instead of near-black */
+  --tinta-suave: #546070;
+  --fondo-suave: #f4f6f9;      /* tinted panels */
+  --fondo-panel: #f7f8fa;
+  --borde: #e2e6ec;
+  --borde-control: #8a94a3;
+  --regla: #d5dbe3;            /* section rules: light, no longer ink */
+  --mono: "Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 8px;
+  /* Interface colour: ink. Focus as an ink ring */
+  --foco: #17202e;
+  --foco-suave: #eef1f5;
+}
+@supports (color: color-mix(in oklab, red 50%, black)) {
+  html:root { --foco: #17202e; --foco-suave: #eef1f5; }
+}
+html:root body { color: var(--tinta); }
+
+/* Headings: medium weight, slightly tighter */
+html:root h1, html:root .zona-cabeza h1, html:root .zona-ficha h1 { font-weight: 500; letter-spacing: -0.02em; }
+html:root .grafico h2, html:root .descargas h2, html:root .zona-ficha h2.sub, html:root .zona-ficha h2.lista,
+html:root .ps-cabeza h2, html:root .portada-buscar h2 { font-weight: 500; letter-spacing: -0.015em; }
+html:root .tarjeta.elegida .numero { font-weight: 500; letter-spacing: -0.03em; }
+
+/* Axis numbers and years in monospace, small (not long date lines: they read worse) */
+html:root svg text[fill="#5c5a55"], html:root .mini-eje { font-family: var(--mono); font-size: 11px; }
+
+/* Header: a thin rule; the brand mark in ink (the theme colour stays on the tabs only as a small mark) */
+html:root .cabecera { border-bottom: 1px solid var(--borde); }
+html:root .marca::before { background: var(--tinta); border-radius: 2px; }
+html:root .lista-pestanas { border-bottom-color: var(--borde); }
+html:root .pestanas button[aria-selected="true"] { color: var(--tinta); font-weight: 600; box-shadow: inset 0 -2px 0 var(--tinta); }
+html:root .pestanas button[aria-selected="true"]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
+  border-radius: 2px; background: var(--color, var(--acento)); vertical-align: 1px; }
+html:root .buscador input { border-radius: 8px; border-color: var(--borde-control); }
+html:root .buscador ul { border-radius: 8px; box-shadow: 0 8px 24px rgba(23,32,46,.12); border-color: var(--borde); }
+
+/* Figure selector: a segmented control in ink instead of coloured underlines */
+html:root .variables { gap: var(--e1); }
+html:root .variables button { padding: 5px 12px; border-radius: 6px; box-shadow: none; border: 1px solid var(--borde); background: #fff; }
+html:root .variables button:hover { border-color: var(--tinta); box-shadow: none; }
+html:root .variables button[aria-checked="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; box-shadow: none; }
+html:root .bases button { border-radius: 6px; }
+
+/* Grouped figures on a tinted panel instead of boxes with lines */
+html:root .casilla { border: 0; background: var(--fondo-panel); border-radius: 10px; }
+html:root .tarjeta { border-color: var(--borde); border-radius: 8px; }
+html:root button.tarjeta:hover { border-color: var(--tinta); box-shadow: 0 2px 10px rgba(23,32,46,.06); }
+html:root .tarjeta.elegida { background: transparent; }
+
+/* Sections: a light rule and more air */
+html:root :not(.ph-grafico) > .grafico { border-top: 1px solid var(--regla); padding-top: var(--e5); margin-top: var(--e5); }
+html:root .zona-ficha h2.sub, html:root .zona-ficha h2.lista { border-top-color: var(--regla); padding-top: var(--e5); }
+html:root .filas-temas li, html:root .filas-areas li { border-bottom-color: var(--borde); }
+html:root .zona-mapa { background: var(--fondo-panel); }
+
+/* Buttons: ink, rounded */
+html:root .portada .boton-entrar, html:root .ph-boton { border-radius: 8px; }
+html:root .boton-compartir { border-radius: 8px; }
+
+/* Links: ink underline, thin, darker on hover */
+html:root a { text-decoration-color: color-mix(in oklab, var(--tinta) 45%, white); }
+html:root a:hover { text-decoration-color: var(--tinta); }
+
+/* Focus: a clear ink ring */
+html:root :focus-visible { outline: 2px solid var(--tinta) !important; outline-offset: 2px !important; box-shadow: none !important; }
+
+/* Footer: tinted band */
+html:root .pie { background: var(--fondo-panel); border-top: 1px solid var(--borde); }
